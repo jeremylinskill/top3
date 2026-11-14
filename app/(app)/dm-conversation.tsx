@@ -517,7 +517,7 @@ export default function DmConversationScreen() {
               ListHeaderComponent={
                 <>
                   {other ? (
-                    <View style={[styles.contact, { borderBottomColor: colors.surface }]}>
+                    <View style={styles.contact}>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`View ${otherName}'s profile`}
@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   state: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingHorizontal: 24 },
   centerText: { textAlign: 'center' },
-  contact: { marginHorizontal: -16, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center', flexDirection: 'row', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  contact: { marginHorizontal: -16, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center', flexDirection: 'row', gap: 12 },
   contactProfileLink: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   contactIdentity: { flex: 1, gap: 2 },
   messages: { flex: 1 },

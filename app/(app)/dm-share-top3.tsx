@@ -1,8 +1,13 @@
 import ActionSheet from '@/components/action-sheet';
 import AppText from '@/components/app-text';
-import ScreenHeader from '@/components/screen-header';
+import IdentityRowCard from '@/components/ui/identity-row-card';
+import GroupAvatarStack from '@/components/ui/group-avatar-stack';
+import PageHeader from '@/components/page-header';
+import SearchInput from '@/components/search-input';
+import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import UserAvatar from '@/components/user-avatar';
 import { useAppColors } from '@/hooks/use-app-colors';
+import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { useAuth } from '@/hooks/use-auth';
 import { DM_NAV_ENABLED, GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import { trackAnalyticsEvent } from '@/lib/analytics';
@@ -12,38 +17,67 @@ import {
   shareDmCollection,
 } from '@/lib/supabase/direct-messages';
 import {
-  listGroupConversations, listMyGroupMemberships, shareGroupCollection,
+  getGroupMembers, listGroupConversations, listMyGroupMemberships, shareGroupCollection,
   type GroupConversation,
 } from '@/lib/supabase/group-messages';
 import { getProfilesByIds } from '@/lib/supabase/profiles';
-import { Ionicons } from '@expo/vector-icons';
 import type { UserProfile } from '@/types/user-profile';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
-  Pressable,
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated from 'react-native-reanimated';
 
 export default function DmShareTop3Screen() {
   const colors = useAppColors();
+  const insets = useSafeAreaInsets();
+  const ignoreScroll = useCallback((_y: number) => {}, []);
+  const ignoreScrolled = useCallback((_scrolled: boolean) => {}, []);
+  const { scrollHandler: onHeaderScroll, headerStyle } =
+    useHomeStickyHeader(ignoreScroll, ignoreScrolled);
   const { user } = useAuth();
   const { collectionId: rawCollectionId } = useLocalSearchParams<{
     collectionId?: string | string[];
   }>();
   const collectionId = typeof rawCollectionId === 'string' ? rawCollectionId : '';
   const [title, setTitle] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [recipients, setRecipients] = useState<UserProfile[]>([]);
   const [groups, setGroups] = useState<GroupConversation[]>([]);
+  const [groupAvatars, setGroupAvatars] = useState<
+    Record<string, {
+      members: { id: string; displayName: string; avatarUrl?: string }[];
+      extra: number;
+    }>
+  >({});
   const [groupsError, setGroupsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
+
+  const filteredRecipients = useMemo(
+    () => recipients.filter((person) =>
+      !normalizedQuery ||
+      (person.displayName || '').toLocaleLowerCase().includes(normalizedQuery) ||
+      person.username.toLocaleLowerCase().includes(normalizedQuery)
+    ),
+    [recipients, normalizedQuery]
+  );
+
+  const filteredGroups = useMemo(
+    () => groups.filter((group) =>
+      !normalizedQuery ||
+      group.name.toLocaleLowerCase().includes(normalizedQuery)
+    ),
+    [groups, normalizedQuery]
+  );
 
   useEffect(() => {
     let active = true;
@@ -95,6 +129,73 @@ export default function DmShareTop3Screen() {
     return () => { active = false; };
   }, [collectionId, user?.id]);
 
+  useEffect(() => {
+    let active = true;
+    setGroupAvatars({});
+
+    if (!GROUP_DM_ENABLED || !groups.length) {
+      return () => { active = false; };
+    }
+
+    void (async () => {
+      try {
+        const acceptedByGroup = new Map<string, string[]>();
+
+        // Limit concurrent member requests; do not block recipient loading.
+        for (let offset = 0; offset < groups.length; offset += 4) {
+          const batch = await Promise.all(
+            groups.slice(offset, offset + 4).map(async (group) => {
+              try {
+                const members = await getGroupMembers(group.id);
+                return {
+                  id: group.id,
+                  ids: members
+                    .filter((member) => member.status === 'accepted')
+                    .map((member) => member.user_id),
+                };
+              } catch {
+                return { id: group.id, ids: [] as string[] };
+              }
+            })
+          );
+
+          for (const entry of batch) {
+            acceptedByGroup.set(entry.id, entry.ids);
+          }
+        }
+
+        const ids = Array.from(new Set(
+          Array.from(acceptedByGroup.values()).flat()
+        ));
+        const profiles = ids.length ? await getProfilesByIds(ids) : [];
+        const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+
+        const next: typeof groupAvatars = {};
+
+        for (const group of groups) {
+          const acceptedIds = acceptedByGroup.get(group.id) ?? [];
+          next[group.id] = {
+            members: acceptedIds.slice(0, 4).map((id) => {
+              const profile = byId.get(id);
+              return {
+                id,
+                displayName: profile?.displayName || profile?.username || 'Member',
+                avatarUrl: profile?.avatarUrl,
+              };
+            }),
+            extra: Math.max(0, acceptedIds.length - 4),
+          };
+        }
+
+        if (active) setGroupAvatars(next);
+      } catch {
+        // Avatar failures must not prevent sharing.
+      }
+    })();
+
+    return () => { active = false; };
+  }, [groups]);
+
   async function shareWith(recipient: UserProfile) {
     if (sendingTo || !user?.id || !DM_NAV_ENABLED) return;
     setSendingTo(recipient.id);
@@ -127,32 +228,58 @@ export default function DmShareTop3Screen() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader showBackButton centerTitle="Send Top 3" />
-      <View style={styles.intro}>
-        <AppText variant="label">{title || 'Share a Top 3'}</AppText>
-        <AppText variant="body" tone="secondary">
-          {GROUP_DM_ENABLED ? 'Choose a mutual follower or a group conversation.' :
-            'Choose someone you mutually follow.'}
-        </AppText>
-      </View>
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : error ? (
-        <View style={styles.center}>
-          <AppText variant="body" tone="secondary" style={styles.centerText}>
-            {error}
-          </AppText>
-        </View>
-      ) : (
-        <FlatList
-          data={recipients}
+    <SafeAreaView
+      edges={['left', 'right', 'bottom']}
+      style={[styles.screen, { backgroundColor: colors.background }]}>
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[
+          styles.stickyHeader,
+          { height: insets.top + SCREEN_HEADER_HEIGHT + 16 },
+          headerStyle,
+        ]}>
+        <ScreenHeader
+          showBackButton
+          overlay
+          featheredBackdrop
+          androidStatusBarGlass
+        />
+      </Reanimated.View>
+      <Reanimated.FlatList
+        onScroll={onHeaderScroll}
+        scrollEventThrottle={16}
+        data={loading || error ? [] : filteredRecipients}
           keyExtractor={(recipient) => recipient.id}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={GROUP_DM_ENABLED ? (
+          contentContainerStyle={[
+            styles.list,
+            { paddingTop: insets.top + SCREEN_HEADER_HEIGHT },
+          ]}
+          ListHeaderComponent={
+            <>
+              <View style={styles.pageHeading}>
+                <PageHeader
+                  title={title ? `Send ${title}` : 'Send Top 3'}
+                  subtitle={
+                    GROUP_DM_ENABLED
+                      ? 'Choose a mutual follower or a group conversation.'
+                      : 'Choose someone you mutually follow.'
+                  }
+                />
+              </View>
+              <View style={styles.searchContainer}>
+                <SearchInput
+                  borderless
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onClear={() => setSearchQuery('')}
+                  placeholder={GROUP_DM_ENABLED ? 'Search groups and people' : 'Search people'}
+                  accessibilityLabel="Search eligible recipients"
+                />
+              </View>
+              {!loading && !error && GROUP_DM_ENABLED ? (
             <View>
+              {(!normalizedQuery || filteredGroups.length > 0) ? (
+                <>
               <AppText variant="sectionTitle" style={styles.sectionHeading}>Groups</AppText>
               {groupsError ? (
                 <AppText variant="body" tone="secondary" style={styles.groupError}>{groupsError}</AppText>
@@ -162,62 +289,90 @@ export default function DmShareTop3Screen() {
                   No group conversations yet.
                 </AppText>
               ) : null}
-              {groups.map((group) => (
-                <Pressable key={group.id}
+              {filteredGroups.map((group) => (
+                <IdentityRowCard key={group.id}
                   onPress={() => { void shareWithGroup(group); }}
                   disabled={sendingTo !== null}
-                  accessibilityRole="button"
                   accessibilityLabel={`Send Top 3 to group ${group.name}`}
-                  style={[styles.row, { borderBottomColor: colors.border }]}>
-                  <Ionicons name="people-circle-outline" size={44} color={colors.accent} />
+                  >
+                  <GroupAvatarStack
+                    members={groupAvatars[group.id]?.members}
+                    extra={groupAvatars[group.id]?.extra}
+                  />
                   <View style={styles.recipientText}>
-                    <AppText variant="label" numberOfLines={1}>{group.name}</AppText>
-                    <AppText variant="body" tone="secondary">Group conversation</AppText>
+                    <AppText variant="headline" tone="primary" numberOfLines={1}>{group.name}</AppText>
+                    <AppText variant="subtitle" tone="secondary">Group conversation</AppText>
                   </View>
-                  {sendingTo === `group:${group.id}` ? (
-                    <ActivityIndicator color={colors.accent} />
-                  ) : (
-                    <AppText variant="action">Send</AppText>
-                  )}
-                </Pressable>
+                  <View style={[styles.sendPill, { backgroundColor: colors.secondarySurface }]}>
+                    {sendingTo === `group:${group.id}` ? (
+                      <ActivityIndicator color={colors.accent} size="small" />
+                    ) : (
+                      <>
+                        <AppText variant="label" tone="accent">Send</AppText>
+                      </>
+                    )}
+                  </View>
+                </IdentityRowCard>
               ))}
-              <AppText variant="sectionTitle" style={styles.sectionHeading}>People</AppText>
+                </>
+              ) : null}
+              {(!normalizedQuery || filteredRecipients.length > 0) ? (
+                <AppText variant="sectionTitle" style={styles.sectionHeading}>People</AppText>
+              ) : null}
             </View>
-          ) : null}
+              ) : null}
+            </>
+          }
           renderItem={({ item }) => (
-            <Pressable
+            <IdentityRowCard
               onPress={() => { void shareWith(item); }}
               disabled={sendingTo !== null}
-              accessibilityRole="button"
               accessibilityLabel={`Send Top 3 to ${item.displayName || item.username}`}
-              style={[styles.row, { borderBottomColor: colors.border }]}>
+              >
               <UserAvatar
                 displayName={item.displayName || item.username}
                 avatarUrl={item.avatarUrl}
                 size={44}
               />
               <View style={styles.recipientText}>
-                <AppText variant="label">{item.displayName || item.username}</AppText>
-                <AppText variant="body" tone="secondary">@{item.username}</AppText>
+                <AppText variant="headline" tone="primary" numberOfLines={1}>{item.displayName || item.username}</AppText>
+                <AppText variant="subtitle" tone="secondary" numberOfLines={1}>@{item.username}</AppText>
               </View>
-              {sendingTo === item.id ? (
-                <ActivityIndicator color={colors.accent} />
-              ) : (
-                <AppText variant="action">Send</AppText>
-              )}
-            </Pressable>
+              <View style={[styles.sendPill, { backgroundColor: colors.secondarySurface }]}>
+                {sendingTo === item.id ? (
+                  <ActivityIndicator color={colors.accent} size="small" />
+                ) : (
+                  <>
+                    <AppText variant="label" tone="accent">Send</AppText>
+                  </>
+                )}
+              </View>
+            </IdentityRowCard>
           )}
           ListEmptyComponent={
-            <View style={styles.emptyMessage}>
-              <AppText variant="body" tone="secondary" style={styles.centerText}>
-                {groups.length ? 'No individual recipients available.' :
-                  GROUP_DM_ENABLED ? 'No mutual followers or group conversations available yet.' :
-                    'No mutual followers available to message yet.'}
-              </AppText>
-            </View>
+            loading ? (
+              <View style={styles.center}>
+                <ActivityIndicator color={colors.accent} />
+              </View>
+            ) : error ? (
+              <View style={styles.center}>
+                <AppText variant="body" tone="secondary" style={styles.centerText}>
+                  {error}
+                </AppText>
+              </View>
+            ) : filteredGroups.length ? null : (
+              <View style={styles.emptyMessage}>
+                <AppText variant="body" tone="secondary" style={styles.centerText}>
+                  {normalizedQuery
+                    ? 'No matching people or groups.'
+                    : GROUP_DM_ENABLED
+                      ? 'No mutual followers or group conversations available yet.'
+                      : 'No mutual followers available to message yet.'}
+                </AppText>
+              </View>
+            )
           }
-        />
-      )}
+      />
       <ActionSheet
         visible={shareError !== null}
         title="Unable to share Top 3"
@@ -231,12 +386,39 @@ export default function DmShareTop3Screen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  intro: { paddingHorizontal: 20, paddingVertical: 18, gap: 8 },
+  stickyHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
+  pageHeading: { marginHorizontal: -20 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
   centerText: { textAlign: 'center' },
   list: { paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  recipientText: { flex: 1, gap: 4 },
+  recipientText: { flex: 1, minWidth: 0, gap: 2 },
+  searchContainer: { marginBottom: 12 },
+  sendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    minWidth: 67,
+  },
+  groupAvatars: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  groupMemberAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   sectionHeading: { marginTop: 14, marginBottom: 4 },
   groupError: { paddingVertical: 8 },
   emptyMessage: { paddingVertical: 22, alignItems: 'center', justifyContent: 'center' },

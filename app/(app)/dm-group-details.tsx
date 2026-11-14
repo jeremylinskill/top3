@@ -1,6 +1,6 @@
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
-import { GroupAvatar } from '@/components/group-dm-inbox-section';
+import GroupAvatarStack from '@/components/ui/group-avatar-stack';
 import PageHeader from '@/components/page-header';
 import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import SearchInput from '@/components/search-input';
@@ -20,7 +20,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Reanimated from 'react-native-reanimated';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Platform } from 'react-native';
+import { RefreshControl, ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type SheetState =
@@ -297,6 +298,13 @@ export default function GroupDmDetailsScreen() {
           keyboardDismissMode="on-drag"
           onScroll={onHeaderScroll}
           scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh(true)}
+              tintColor={Platform.OS === 'ios' ? 'transparent' : colors.tertiaryText}
+            />
+          }
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -307,7 +315,18 @@ export default function GroupDmDetailsScreen() {
           <PageHeader title="Group Details" />
           <View style={styles.content}>
             <View style={[styles.summary, { backgroundColor: colors.surface }]}>
-            <GroupAvatar />
+            <GroupAvatarStack
+              details
+              members={accepted.map((member) => {
+                const profile = profiles[member.user_id];
+                return {
+                  id: member.user_id,
+                  displayName: profile?.displayName || profile?.username || 'Top 3 member',
+                  avatarUrl: profile?.avatarUrl,
+                };
+              })}
+              extra={Math.max(0, accepted.length - 4)}
+            />
             <AppText variant="selectionTitle" style={styles.centerText}>{group.name}</AppText>
             <AppText variant="body" tone="secondary">
               {accepted.length} joined · {invited.length} invited
@@ -373,14 +392,19 @@ export default function GroupDmDetailsScreen() {
               Only the group creator can invite new people.
             </AppText>
           )}
-          <Pressable accessibilityRole="button" disabled={refreshing}
-            onPress={() => void refresh(true)} style={styles.refreshButton}>
-            {refreshing ? <ActivityIndicator color={colors.accent} /> :
-              <AppText variant="action">Refresh group details</AppText>}
-          </Pressable>
           </View>
         </Reanimated.ScrollView>
       )}
+      {refreshing && Platform.OS === 'ios' ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.refreshIndicator,
+            { top: insets.top + SCREEN_HEADER_HEIGHT + 12 },
+          ]}>
+          <ActivityIndicator color={colors.tertiaryText} />
+        </View>
+      ) : null}
       <ActionSheet
         visible={sheet !== null}
         title={sheetTitle}
@@ -403,16 +427,22 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   scrollContent: { flexGrow: 1 },
+  refreshIndicator: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 20,
+  },
   state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
   centerText: { textAlign: 'center' },
-  content: { paddingHorizontal: 20, gap: 28 },
-  summary: { alignItems: 'center', borderRadius: 18, paddingVertical: 22, paddingHorizontal: 16, gap: 8 },
-  section: { gap: 10 },
-  memberRow: { minHeight: 65, flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  content: { paddingHorizontal: 20, gap: 22 },
+  summary: { alignItems: 'center', borderRadius: 18, paddingVertical: 16, paddingHorizontal: 16, gap: 6 },
+  section: { gap: 8 },
+  memberRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 8 },
   memberText: { flex: 1, minWidth: 0, gap: 2 },
-  pendingHeading: { marginTop: 12 },
+  pendingHeading: { marginTop: 8 },
   info: { paddingHorizontal: 4 },
   emptyText: { paddingVertical: 10 },
-  refreshButton: { alignItems: 'center', paddingVertical: 12 },
 });

@@ -2,9 +2,11 @@ import DmMessageBubble from '@/components/dm-message-bubble';
 import DmMessageComposer from '@/components/dm-message-composer';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
-import ScreenHeader from '@/components/screen-header';
+import GroupAvatarStack from '@/components/ui/group-avatar-stack';
+import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import { useBlock } from '@/context/block-context';
 import { useAppColors } from '@/hooks/use-app-colors';
+import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { useAuth } from '@/hooks/use-auth';
 import { GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import {
@@ -24,7 +26,8 @@ import {
   ActivityIndicator, AppState, FlatList, KeyboardAvoidingView,
   Pressable, RefreshControl, Share, StyleSheet, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated from 'react-native-reanimated';
 
 const REPORT_REASONS: { label: string; reason: ReportReason }[] = [
   { label: 'Spam', reason: 'spam' },
@@ -46,6 +49,11 @@ type SheetState =
 
 export default function GroupDmConversationScreen() {
   const colors = useAppColors();
+  const insets = useSafeAreaInsets();
+  const ignoreScroll = useCallback((_y: number) => {}, []);
+  const ignoreScrolled = useCallback((_scrolled: boolean) => {}, []);
+  const { scrollHandler: onHeaderScroll, headerStyle } =
+    useHomeStickyHeader(ignoreScroll, ignoreScrolled);
   const { user } = useAuth();
   const { blockUser } = useBlock();
   const { groupId } = useLocalSearchParams<{ groupId?: string | string[] }>();
@@ -54,6 +62,9 @@ export default function GroupDmConversationScreen() {
   const [name, setName] = useState('');
   const [memberSummary, setMemberSummary] = useState('');
   const [senderNames, setSenderNames] = useState<Record<string, string>>({});
+  const [joinedMembers, setJoinedMembers] = useState<
+    { id: string; displayName: string; avatarUrl?: string }[]
+  >([]);
   const [messages, setMessages] = useState<GroupMessage[]>([]);
   const [sharedPreviews, setSharedPreviews] = useState<Record<string, DmSharedCollectionPreview>>({});
   const [draft, setDraft] = useState('');
@@ -99,8 +110,9 @@ export default function GroupDmConversationScreen() {
         ...members.map((member) => member.user_id), ...page.map((message) => message.sender_id),
       ]));
       let names: Record<string, string> = {};
+      let profiles: Awaited<ReturnType<typeof getProfilesByIds>> = [];
       try {
-        const profiles = profileIds.length ? await getProfilesByIds(profileIds) : [];
+        profiles = profileIds.length ? await getProfilesByIds(profileIds) : [];
         names = Object.fromEntries(profiles.map((profile) => [
           profile.id, profile.displayName || profile.username,
         ]));
@@ -112,6 +124,17 @@ export default function GroupDmConversationScreen() {
       setMessages(page);
       setSharedPreviews(previews);
       setSenderNames(names);
+      const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+      setJoinedMembers(
+        members.filter((member) => member.status === 'accepted').map((member) => {
+          const profile = profileById.get(member.user_id);
+          return {
+            id: member.user_id,
+            displayName: profile?.displayName || profile?.username || 'Member',
+            avatarUrl: profile?.avatarUrl,
+          };
+        })
+      );
       setMemberSummary(`${members.filter((m) => m.status === 'accepted').length} joined · ${
         members.filter((m) => m.status === 'invited').length
       } invited`);
@@ -386,13 +409,28 @@ export default function GroupDmConversationScreen() {
 
   const canSend = available && !sending && !!draft.trim() && draft.trim().length <= 2000;
   return (
-    <SafeAreaView edges={['top', 'left', 'right', 'bottom']}
+    <SafeAreaView edges={['left', 'right', 'bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader showBackButton centerTitle="Group Chat"
-        rightIconName={available ? 'ellipsis-horizontal' : undefined}
-        onRightPress={() => setSheet({ type: 'options' })}
-        rightAccessibilityLabel="Group options" />
-      <KeyboardAvoidingView style={styles.content} behavior="padding">
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[
+          styles.stickyHeader,
+          { height: insets.top + SCREEN_HEADER_HEIGHT + 16 },
+          headerStyle,
+        ]}>
+        <ScreenHeader
+          showBackButton
+          rightIconName={available ? 'ellipsis-horizontal' : undefined}
+          onRightPress={() => setSheet({ type: 'options' })}
+          rightAccessibilityLabel="Group options"
+          overlay
+          featheredBackdrop
+          androidStatusBarGlass
+        />
+      </Reanimated.View>
+      <KeyboardAvoidingView
+        style={styles.content}
+        behavior="padding">
         {loading && !refreshing ? (
           <View style={styles.state}><ActivityIndicator color={colors.tertiaryText} /></View>
         ) : error ? (
@@ -426,22 +464,33 @@ export default function GroupDmConversationScreen() {
           </View>
         ) : (
           <>
-            <Pressable accessibilityRole="button"
-              accessibilityLabel={`View details and members of ${name}`}
-              onPress={() => router.push({ pathname: '/dm-group-details', params: { groupId: id } })}
-              style={[styles.header, styles.detailsLink, { borderBottomColor: colors.border }]}>
-              <View style={styles.detailsTitle}>
-                <AppText variant="selectionTitle" numberOfLines={2}>{name}</AppText>
-                <AppText variant="caption" tone="secondary">{memberSummary}</AppText>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
-            </Pressable>
-            <FlatList
+            <Reanimated.FlatList
+              onScroll={onHeaderScroll}
+              scrollEventThrottle={16}
+              ListHeaderComponent={
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={`View details and members of ${name}`}
+                  onPress={() => router.push({ pathname: '/dm-group-details', params: { groupId: id } })}
+                  style={[styles.header, styles.detailsLink]}>
+                  <GroupAvatarStack
+                    members={joinedMembers}
+                    extra={Math.max(0, joinedMembers.length - 4)}
+                  />
+                  <View style={styles.detailsTitle}>
+                    <AppText variant="selectionTitle" numberOfLines={2}>{name}</AppText>
+                    <AppText variant="body" tone="secondary" numberOfLines={1}>{memberSummary}</AppText>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
+                </Pressable>
+              }
               ref={listRef}
               data={messages}
               keyExtractor={(item) => item.id}
               style={styles.list}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingTop: insets.top + SCREEN_HEADER_HEIGHT },
+              ]}
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
               refreshControl={
@@ -540,12 +589,19 @@ export default function GroupDmConversationScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  stickyHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
   content: { flex: 1 },
   state: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 24 },
   centerText: { textAlign: 'center' },
-  header: { paddingHorizontal: 20, paddingVertical: 12, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
-  detailsLink: { flexDirection: 'row', alignItems: 'center' },
-  detailsTitle: { flex: 1, gap: 4, minWidth: 0 },
+  header: { marginHorizontal: -16, paddingHorizontal: 20, paddingVertical: 12, gap: 4 },
+  detailsLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  detailsTitle: { flex: 1, gap: 2, minWidth: 0 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 16, paddingVertical: 20, flexGrow: 1, gap: 12 },
   messageRow: { flexDirection: 'row', justifyContent: 'flex-start' },

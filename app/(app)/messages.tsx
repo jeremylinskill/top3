@@ -1,5 +1,7 @@
 import AppText from '@/components/app-text';
-import GroupDmInboxSection, { GroupAvatar, useGroupDmInbox, type GroupInboxRow } from '@/components/group-dm-inbox-section';
+import IdentityRowCard from '@/components/ui/identity-row-card';
+import GroupAvatarStack, { type GroupAvatarMember } from '@/components/ui/group-avatar-stack';
+import GroupDmInboxSection, { useGroupDmInbox, type GroupInboxRow } from '@/components/group-dm-inbox-section';
 import PageHeader from '@/components/page-header';
 import PrimaryButton from '@/components/primary-button';
 import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
@@ -25,6 +27,7 @@ import {
 import { getProfilesByIds } from '@/lib/supabase/profiles';
 import {
   getGroupConversation,
+  getGroupMembers,
   listMyGroupMemberships,
 } from '@/lib/supabase/group-messages';
 import { subscribeToTableChanges } from '@/lib/supabase/realtime';
@@ -108,6 +111,87 @@ export default function MessagesScreen() {
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
   const groupInbox = useGroupDmInbox(userId, refreshing);
+
+  const [groupAvatars, setGroupAvatars] = useState<
+    Record<string, GroupAvatarMember[]>
+  >({});
+
+  const groupAvatarIds = GROUP_DM_ENABLED
+    ? groupInbox.groups.map(({ group }) => group.id).sort().join('|')
+    : '';
+
+  useEffect(() => {
+    if (!userId || !groupAvatarIds) {
+      setGroupAvatars({});
+      return;
+    }
+
+    let active = true;
+
+    async function loadGroupAvatars() {
+      try {
+        const groupIds = groupAvatarIds.split('|');
+        const acceptedByGroup = new Map<string, string[]>();
+
+        for (let offset = 0; offset < groupIds.length; offset += 4) {
+          const batch = await Promise.all(
+            groupIds.slice(offset, offset + 4).map(async (id) => {
+              try {
+                const members = await getGroupMembers(id);
+                return {
+                  id,
+                  ids: members
+                    .filter((member) => member.status === 'accepted')
+                    .slice(0, 2)
+                    .map((member) => member.user_id),
+                };
+              } catch {
+                return { id, ids: [] as string[] };
+              }
+            })
+          );
+
+          if (!active) return;
+
+          for (const { id, ids } of batch) {
+            acceptedByGroup.set(id, ids);
+          }
+        }
+
+        const ids = Array.from(
+          new Set(Array.from(acceptedByGroup.values()).flat())
+        );
+        const profiles = ids.length ? await getProfilesByIds(ids) : [];
+
+        if (!active) return;
+
+        const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+        const next: Record<string, GroupAvatarMember[]> = {};
+
+        for (const groupId of groupIds) {
+          next[groupId] = (acceptedByGroup.get(groupId) ?? []).map((id) => {
+            const profile = byId.get(id);
+            return {
+              id,
+              displayName: profile?.displayName || profile?.username || 'Member',
+              avatarUrl: profile?.avatarUrl,
+            };
+          });
+        }
+
+        setGroupAvatars(next);
+      } catch {
+        if (active) setGroupAvatars({});
+      }
+    }
+
+    void loadGroupAvatars();
+
+    return () => {
+      active = false;
+    };
+  }, [userId, groupAvatarIds]);
+
   const params = useLocalSearchParams<{
     notificationGroupId?: string;
     notificationCheck?: string;
@@ -631,19 +715,17 @@ export default function MessagesScreen() {
             if (row.kind === 'group') {
               const { group, unread, latest, senderName } = row.item;
               return (
-                <Pressable
-                  accessibilityRole="button"
+                <IdentityRowCard
                   accessibilityLabel={`Open group conversation ${group.name}`}
                   onPress={() => router.push({
                     pathname: '/dm-group-conversation',
                     params: { groupId: group.id },
                   })}
-                  style={({ pressed }) => [
-                    styles.row,
-                    styles.conversationCard,
-                    { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 },
-                  ]}>
-                  <GroupAvatar />
+                  style={styles.conversationCardLayout}>
+                  <GroupAvatarStack
+                    compact
+                    members={groupAvatars[group.id]}
+                  />
                   <View style={styles.rowContent}>
                     <View style={styles.conversationTitleRow}>
                       <AppText variant="selectionTitle" numberOfLines={1} style={[styles.name, styles.conversationName]}>
@@ -665,25 +747,20 @@ export default function MessagesScreen() {
                       ) : null}
                     </View>
                   </View>
-                </Pressable>
+                </IdentityRowCard>
               );
             }
 
             const item = row.item;
             const name = item.profile?.displayName || item.profile?.username || 'Top 3 member';
             return (
-              <Pressable
-                accessibilityRole="button"
+              <IdentityRowCard
                 accessibilityLabel={`Open conversation with ${name}`}
                 onPress={() => router.push({
                   pathname: '/dm-conversation',
                   params: { conversationId: item.conversation.id },
                 })}
-                style={({ pressed }) => [
-                  styles.row,
-                  styles.conversationCard,
-                  { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 },
-                ]}>
+                style={styles.conversationCardLayout}>
                 <UserAvatar displayName={name} avatarUrl={item.profile?.avatarUrl} size={52} />
                 <View style={styles.rowContent}>
                   <View style={styles.conversationTitleRow}>
@@ -706,7 +783,7 @@ export default function MessagesScreen() {
                     ) : null}
                   </View>
                 </View>
-              </Pressable>
+              </IdentityRowCard>
             );
           }}
           ListFooterComponent={!normalizedQuery ? (
@@ -745,7 +822,7 @@ export default function MessagesScreen() {
                       onPress={() => { void startConversation(person); }}
                       style={({ pressed }) => [
                         styles.row,
-                        styles.conversationCard,
+                        styles.suggestionCard,
                         { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 },
                       ]}>
                       <UserAvatar displayName={name} avatarUrl={person.avatarUrl} size={52} />
@@ -879,7 +956,8 @@ const styles = StyleSheet.create({
   },
   suggestionsState: { paddingHorizontal: 20, paddingVertical: 14 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, gap: 14 },
-  conversationCard: {
+  conversationCardLayout: { marginHorizontal: 20 },
+  suggestionCard: {
     marginHorizontal: 20,
     marginBottom: 12,
     paddingHorizontal: 16,
