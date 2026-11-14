@@ -163,8 +163,11 @@ export default function NewDmGroupScreen() {
               style={[styles.nameInput, { color: colors.text, backgroundColor: colors.surface }]}
             />
             <SearchInput borderless value={query} onChangeText={setQuery}
-              onClear={() => setQuery('')} placeholder="Search people"
-              accessibilityLabel="Search people to invite" />
+              onClear={() => setQuery('')} placeholder="Search mutual followers"
+              accessibilityLabel="Search mutual followers" />
+            <AppText variant="body" tone="secondary">
+              Invite people you follow who follow you back.
+            </AppText>
             <AppText variant="body">
               {selectedIds.length} of 9 selected · 2 minimum
             </AppText>
@@ -203,7 +206,7 @@ export default function NewDmGroupScreen() {
               ) : (
                 <View style={styles.state}>
                   <AppText variant="body" tone="secondary" style={styles.centerText}>
-                    {query.trim() ? 'No matching people.' : 'No mutual followers available yet.'}
+                    {query.trim() ? 'No matching mutual followers.' : 'No mutual followers available yet.'}
                   </AppText>
                 </View>
               )
