@@ -1,4 +1,8 @@
 import DmMessageBubble from '@/components/dm-message-bubble';
+import MessageReactionChips from '@/components/message-reaction-chips';
+import MessageReactionPicker, { type MessageReaction } from '@/components/message-reaction-picker';
+import { useMessageReactions } from '@/hooks/use-message-reactions';
+import { setMessageReaction } from '@/lib/supabase/message-reactions';
 import DmMessageComposer from '@/components/dm-message-composer';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
@@ -23,7 +27,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, AppState, FlatList, KeyboardAvoidingView,
+  ActivityIndicator, Alert, AppState, FlatList, KeyboardAvoidingView,
   Pressable, RefreshControl, Share, StyleSheet, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,6 +70,9 @@ export default function GroupDmConversationScreen() {
     { id: string; displayName: string; avatarUrl?: string }[]
   >([]);
   const [messages, setMessages] = useState<GroupMessage[]>([]);
+  const { reactions, refreshReactions } = useMessageReactions(
+    'group', messages, userId
+  );
   const [sharedPreviews, setSharedPreviews] = useState<Record<string, DmSharedCollectionPreview>>({});
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
@@ -75,6 +82,7 @@ export default function GroupDmConversationScreen() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
   const [sheetBusy, setSheetBusy] = useState(false);
+  const [reactionBusy, setReactionBusy] = useState(false);
   const [viewing, setViewing] = useState(false);
   const generation = useRef(0);
   const listRef = useRef<FlatList<GroupMessage>>(null);
@@ -305,6 +313,32 @@ export default function GroupDmConversationScreen() {
     }
   }
 
+  const handleReactionSelect = async (
+    message: GroupMessage,
+    reaction: MessageReaction
+  ) => {
+    if (reactionBusy || message.deleted_at) return;
+
+    const selected = reactions.find(
+      (row) => row.group_message_id === message.id && row.user_id === userId
+    )?.emoji;
+
+    setReactionBusy(true);
+    try {
+      await setMessageReaction(
+        'group',
+        message.id,
+        selected === reaction ? null : reaction
+      );
+      setSheet(null);
+      await refreshReactions().catch(() => {});
+    } catch {
+      Alert.alert('Unable to react', 'Please try again.');
+    } finally {
+      setReactionBusy(false);
+    }
+  };
+
   const closeSheet = () => setSheet(null);
   const cancel: ActionSheetAction = { label: 'Cancel', variant: 'cancel', onPress: closeSheet };
   let sheetTitle: string | undefined;
@@ -494,13 +528,18 @@ export default function GroupDmConversationScreen() {
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
               refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)}
+                <RefreshControl refreshing={refreshing} onRefresh={() => {
+                  void refresh(true)
+                    .then(() => refreshReactions())
+                    .catch(() => {});
+                }}
                   tintColor={colors.tertiaryText} />
               }
               renderItem={({ item }) => {
                 const own = item.sender_id === userId;
                 return (
-                  <View style={[styles.messageRow, own && styles.ownMessageRow]}>
+                  <View style={{ width: '100%' }}>
+                    <View style={[styles.messageRow, own && styles.ownMessageRow]}>
                     <DmMessageBubble
                       own={own}
                       deleted={!!item.deleted_at}
@@ -557,7 +596,22 @@ export default function GroupDmConversationScreen() {
                       ) : (
                         <AppText variant="body" tone={own ? 'onPrimary' : 'primary'}>{item.body}</AppText>
                       )}
+                      {!item.deleted_at ? (
+                        <MessageReactionChips
+                          reactions={reactions.filter(
+                            (row) => row.group_message_id === item.id
+                          )}
+                          userId={userId}
+                          own={own}
+                          disabled={reactionBusy}
+                          onPress={() => setSheet({
+                            type: 'message',
+                            message: item,
+                          })}
+                        />
+                      ) : null}
                     </DmMessageBubble>
+                    </View>
                   </View>
                 );
               }}
@@ -581,8 +635,31 @@ export default function GroupDmConversationScreen() {
           </>
         )}
       </KeyboardAvoidingView>
-      <ActionSheet visible={sheet !== null} title={sheetTitle} message={sheetMessage}
-        actions={sheetActions} onClose={closeSheet} dismissDisabled={sheetBusy} />
+      <ActionSheet
+        visible={sheet !== null}
+        title={sheetTitle}
+        message={sheetMessage}
+        actions={sheetActions}
+        onClose={closeSheet}
+        dismissDisabled={sheetBusy || reactionBusy}
+      >
+        {sheet?.type === 'message' &&
+        !sheet.message.deleted_at ? (
+          <MessageReactionPicker
+            selected={reactions.find(
+              (row) =>
+                row.group_message_id === sheet.message.id &&
+                row.user_id === userId
+            )?.emoji ?? null}
+            disabled={sheetBusy || reactionBusy}
+            onSelect={(reaction) => {
+              if (sheet?.type === 'message') {
+                void handleReactionSelect(sheet.message, reaction);
+              }
+            }}
+          />
+        ) : null}
+      </ActionSheet>
     </SafeAreaView>
   );
 }

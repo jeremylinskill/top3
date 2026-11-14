@@ -1,4 +1,8 @@
 import DmMessageBubble from '@/components/dm-message-bubble';
+import MessageReactionChips from '@/components/message-reaction-chips';
+import MessageReactionPicker, { type MessageReaction } from '@/components/message-reaction-picker';
+import { useMessageReactions } from '@/hooks/use-message-reactions';
+import { setMessageReaction } from '@/lib/supabase/message-reactions';
 import DmMessageComposer from '@/components/dm-message-composer';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
@@ -31,6 +35,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   FlatList,
   KeyboardAvoidingView,
@@ -99,6 +104,9 @@ export default function DmConversationScreen() {
   const focusedId = typeof focusMessageId === 'string' ? focusMessageId : '';
   const userId = user?.id ?? '';
   const [messages, setMessages] = useState<DmMessage[]>([]);
+  const { reactions, refreshReactions } = useMessageReactions(
+    'direct', messages, userId
+  );
   const [sharedPreviews, setSharedPreviews] = useState<Record<string, DmSharedCollectionPreview>>({});
   const [sharedCreatorNames, setSharedCreatorNames] = useState<Record<string, string>>({});
   const [other, setOther] = useState<UserProfile | null>(null);
@@ -110,6 +118,7 @@ export default function DmConversationScreen() {
   const [error, setError] = useState<string | null>(null);
   const [safetySheet, setSafetySheet] = useState<ConversationSafetySheet>(null);
   const [safetyBusy, setSafetyBusy] = useState(false);
+  const [reactionBusy, setReactionBusy] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const generation = useRef(0);
   const listRef = useRef<FlatList<DmMessage>>(null);
@@ -356,6 +365,32 @@ export default function DmConversationScreen() {
     }
   }
 
+  const handleReactionSelect = async (
+    message: DmMessage,
+    reaction: MessageReaction
+  ) => {
+    if (reactionBusy || message.deleted_at) return;
+
+    const selected = reactions.find(
+      (row) => row.dm_message_id === message.id && row.user_id === userId
+    )?.emoji;
+
+    setReactionBusy(true);
+    try {
+      await setMessageReaction(
+        'direct',
+        message.id,
+        selected === reaction ? null : reaction
+      );
+      setSafetySheet(null);
+      await refreshReactions().catch(() => {});
+    } catch {
+      Alert.alert('Unable to react', 'Please try again.');
+    } finally {
+      setReactionBusy(false);
+    }
+  };
+
   let safetyTitle: string | undefined;
   let safetyMessage: string | undefined;
   let safetyActions: ActionSheetAction[] = [];
@@ -562,12 +597,17 @@ export default function DmConversationScreen() {
                 if (!focusedId) listRef.current?.scrollToEnd({ animated: false });
               }}
               refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} tintColor={colors.tertiaryText} />
+                <RefreshControl refreshing={refreshing} onRefresh={() => {
+                  void refresh(true)
+                    .then(() => refreshReactions())
+                    .catch(() => {});
+                }} tintColor={colors.tertiaryText} />
               }
               renderItem={({ item }) => {
                 const own = item.sender_id === userId;
                 return (
-                  <View style={[styles.bubbleRow, own && styles.ownBubbleRow]}>
+                  <View style={{ width: '100%' }}>
+                    <View style={[styles.bubbleRow, own && styles.ownBubbleRow]}>
                     <DmMessageBubble
                       own={own}
                       deleted={!!item.deleted_at}
@@ -627,7 +667,22 @@ export default function DmConversationScreen() {
                           {item.body}
                         </AppText>
                       )}
+                      {!item.deleted_at ? (
+                        <MessageReactionChips
+                          reactions={reactions.filter(
+                            (row) => row.dm_message_id === item.id
+                          )}
+                          userId={userId}
+                          own={own}
+                          disabled={reactionBusy}
+                          onPress={() => setSafetySheet({
+                            type: 'message-actions',
+                            message: item,
+                          })}
+                        />
+                      ) : null}
                     </DmMessageBubble>
+                    </View>
                   </View>
                 );
               }}
@@ -655,8 +710,25 @@ export default function DmConversationScreen() {
         message={safetyMessage}
         actions={safetyActions}
         onClose={closeSafetySheet}
-        dismissDisabled={safetyBusy}
-      />
+        dismissDisabled={safetyBusy || reactionBusy}
+      >
+        {safetySheet?.type === 'message-actions' &&
+        !safetySheet.message.deleted_at ? (
+          <MessageReactionPicker
+            selected={reactions.find(
+              (row) =>
+                row.dm_message_id === safetySheet.message.id &&
+                row.user_id === userId
+            )?.emoji ?? null}
+            disabled={safetyBusy || reactionBusy}
+            onSelect={(reaction) => {
+              if (safetySheet?.type === 'message-actions') {
+                void handleReactionSelect(safetySheet.message, reaction);
+              }
+            }}
+          />
+        ) : null}
+      </ActionSheet>
     </SafeAreaView>
   );
 }
