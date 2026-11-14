@@ -1,7 +1,6 @@
 import { useAppColors } from '@/hooks/use-app-colors';
 import type { ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   type PressableProps,
   StyleSheet,
@@ -37,16 +36,6 @@ export default function DmMessageBubble({
         { backgroundColor },
         focused ? { borderWidth: 2, borderColor: colors.text } : null,
       ]}>
-      <Image
-        accessible={false}
-        source={require('../assets/dm-bubble-tail.png')}
-        resizeMode="stretch"
-        style={[
-          styles.tail,
-          own ? styles.outgoingTail : styles.incomingTail,
-          { tintColor: backgroundColor },
-        ]}
-      />
       {children}
     </Pressable>
   );
@@ -63,15 +52,4 @@ const styles = StyleSheet.create({
   },
   incoming: { borderBottomLeftRadius: 0 },
   outgoing: { borderBottomRightRadius: 0 },
-  tail: {
-    position: 'absolute',
-    bottom: 0,
-    width: 18,
-    height: 28,
-  },
-  incomingTail: { left: -14 },
-  outgoingTail: {
-    right: -14,
-    transform: [{ scaleX: -1 }],
-  },
 });
