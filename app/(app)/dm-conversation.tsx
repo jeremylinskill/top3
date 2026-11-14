@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { DM_NAV_ENABLED } from '@/lib/dm-availability';
 import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import {
+  deleteDmMessage,
   getDmConversation,
   getDmSharedCollectionPreviews,
   type DmSharedCollectionPreview,
@@ -44,6 +45,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 type ConversationSafetySheet =
   | { type: 'actions' }
   | { type: 'message-actions'; message: DmMessage }
+  | { type: 'confirm-delete-message'; message: DmMessage }
   | { type: 'report-reasons'; message?: DmMessage }
   | { type: 'confirm-report'; reason: ReportReason; label: string; message?: DmMessage }
   | { type: 'confirm-block' }
@@ -286,6 +288,45 @@ export default function DmConversationScreen() {
     }
   }
 
+  async function confirmDeleteMessage(message: DmMessage) {
+    if (
+      safetyBusy ||
+      !available ||
+      message.conversation_id !== id ||
+      message.sender_id !== userId ||
+      message.deleted_at
+    ) return;
+
+    setSafetyBusy(true);
+
+    try {
+      await deleteDmMessage(message.id);
+
+      setMessages((previous) => previous.map((item) =>
+        item.id === message.id
+          ? {
+              ...item,
+              body: 'Message deleted',
+              shared_collection_id: null,
+              deleted_at: new Date().toISOString(),
+            }
+          : item
+      ));
+
+      setSafetySheet(null);
+    } catch (cause) {
+      setSafetySheet({
+        type: 'feedback',
+        title: 'Unable to delete message',
+        message: cause instanceof Error
+          ? cause.message
+          : 'Please try again.',
+      });
+    } finally {
+      setSafetyBusy(false);
+    }
+  }
+
   function openCopyOrShare(message: DmMessage) {
     // Close the custom sheet before opening the native share sheet on iOS.
     // Sharing text provides the system Copy action without a new native dependency.
@@ -332,17 +373,48 @@ export default function DmConversationScreen() {
         cancelAction,
       ];
       break;
-    case 'message-actions':
+    case 'message-actions': {
+      const selected = safetySheet.message;
       safetyTitle = 'Message options';
       safetyActions = [
-        { label: 'Copy or Share', onPress: () => openCopyOrShare(safetySheet.message) },
-        ...(safetySheet.message.sender_id !== userId ? [{
+        {
+          label: 'Copy or Share',
+          onPress: () => openCopyOrShare(selected),
+        },
+        ...(selected.sender_id !== userId ? [{
           label: 'Report Message',
-          onPress: () => setSafetySheet({ type: 'report-reasons', message: safetySheet.message }),
+          onPress: () => setSafetySheet({
+            type: 'report-reasons',
+            message: selected,
+          }),
+        } satisfies ActionSheetAction] : []),
+        ...(selected.sender_id === userId && !selected.deleted_at ? [{
+          label: 'Delete Message',
+          variant: 'destructive',
+          onPress: () => setSafetySheet({
+            type: 'confirm-delete-message',
+            message: selected,
+          }),
         } satisfies ActionSheetAction] : []),
         cancelAction,
       ];
       break;
+    }
+    case 'confirm-delete-message': {
+      const selected = safetySheet.message;
+      safetyTitle = 'Delete this message?';
+      safetyMessage =
+        'This replaces the message with "Message deleted" for both participants.';
+      safetyActions = [
+        {
+          label: 'Delete Message',
+          variant: 'destructive',
+          onPress: () => { void confirmDeleteMessage(selected); },
+        },
+        cancelAction,
+      ];
+      break;
+    }
     case 'report-reasons':
       safetyTitle = safetySheet.message ? 'Report Message' : 'Report User';
       safetyMessage = safetySheet.message
@@ -498,31 +570,36 @@ export default function DmConversationScreen() {
                   <View style={[styles.bubbleRow, own && styles.ownBubbleRow]}>
                     <Pressable
                       onPress={() => {
-                        if (item.shared_collection_id && sharedPreviews[item.shared_collection_id]) {
+                        if (!item.deleted_at && item.shared_collection_id && sharedPreviews[item.shared_collection_id]) {
                           router.push({
                             pathname: '/published-top3',
                             params: { postId: `post-${item.shared_collection_id}` },
                           });
                         }
                       }}
-                      onLongPress={() => setSafetySheet({ type: 'message-actions', message: item })}
+                      onLongPress={() => {
+                        if (!item.deleted_at) {
+                          setSafetySheet({ type: 'message-actions', message: item });
+                        }
+                      }}
+                      disabled={!!item.deleted_at}
                       accessibilityRole="button"
-                      accessibilityLabel={item.shared_collection_id && sharedPreviews[item.shared_collection_id]
+                      accessibilityLabel={item.deleted_at ? 'Message deleted' : item.shared_collection_id && sharedPreviews[item.shared_collection_id]
                         ? `Open shared Top 3: ${sharedPreviews[item.shared_collection_id].title}`
                         : 'Message options'}
-                      accessibilityHint={item.shared_collection_id && sharedPreviews[item.shared_collection_id]
+                      accessibilityHint={item.deleted_at ? 'This message has been deleted' : item.shared_collection_id && sharedPreviews[item.shared_collection_id]
                         ? 'Tap to open the shared list, or long press for message options'
                         : 'Long press for options to copy, share, or report this message'}
-                      accessibilityActions={[{ name: 'activate', label: 'Message options' }]}
+                      accessibilityActions={item.deleted_at ? [] : [{ name: 'activate', label: 'Message options' }]}
                       onAccessibilityAction={(event) => {
-                        if (event.nativeEvent.actionName === 'activate') {
+                        if (!item.deleted_at && event.nativeEvent.actionName === 'activate') {
                           setSafetySheet({ type: 'message-actions', message: item });
                         }
                       }}
                       style={[
                         styles.bubble,
                         own ? styles.ownBubble : styles.incomingBubble,
-                        { backgroundColor: own ? colors.accent : colors.surface },
+                        { backgroundColor: item.deleted_at ? colors.surface : own ? colors.accent : colors.surface },
                         item.id === focusedId ? { borderWidth: 2, borderColor: colors.text } : null,
                       ]}>
                       <Image
@@ -532,10 +609,17 @@ export default function DmConversationScreen() {
                         style={[
                           styles.bubbleTail,
                           own ? styles.ownBubbleTail : styles.incomingBubbleTail,
-                          { tintColor: own ? colors.accent : colors.surface },
+                          { tintColor: item.deleted_at ? colors.surface : own ? colors.accent : colors.surface },
                         ]}
                       />
-                      {item.shared_collection_id ? (
+                      {item.deleted_at ? (
+                        <AppText
+                          variant="body"
+                          tone="secondary"
+                          style={{ fontStyle: 'italic' }}>
+                          Message deleted
+                        </AppText>
+                      ) : item.shared_collection_id ? (
                         <View style={styles.sharedCollection}>
                           <AppText variant="body" tone={own ? 'onPrimary' : 'primary'}>
                             {getSharedTop3Intro(

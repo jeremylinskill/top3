@@ -17,6 +17,7 @@ export type DmMessage = {
   body: string;
   shared_collection_id: string | null;
   created_at: string;
+  deleted_at: string | null;
 };
 
 export type DmReadState = {
@@ -98,7 +99,7 @@ export async function listDmMessages(
 
   const { data, error } = await supabase
     .from('dm_messages')
-    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at')
+    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at,deleted_at')
     .eq('conversation_id', id)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -122,7 +123,8 @@ export async function searchDmMessages(
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 50));
   const { data, error } = await supabase
     .from('dm_messages')
-    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at')
+    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at,deleted_at')
+    .is('deleted_at', null)
     .ilike('body', `%${escaped}%`)
     .order('created_at', { ascending: false })
     .limit(safeLimit);
@@ -155,7 +157,7 @@ export async function listDmMessagesFrom(
   if (!id || !target) return [];
   const { data: match, error: matchError } = await supabase
     .from('dm_messages')
-    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at')
+    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at,deleted_at')
     .eq('id', target)
     .eq('conversation_id', id)
     .maybeSingle<DmMessage>();
@@ -164,7 +166,7 @@ export async function listDmMessagesFrom(
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
   const { data: following, error } = await supabase
     .from('dm_messages')
-    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at')
+    .select('id,conversation_id,sender_id,body,shared_collection_id,created_at,deleted_at')
     .eq('conversation_id', id)
     .gt('created_at', match.created_at)
     .order('created_at', { ascending: true })
@@ -172,6 +174,21 @@ export async function listDmMessagesFrom(
     .limit(safeLimit - 1);
   if (error) throw new Error(`Unable to load matched conversation: ${error.message}`);
   return [match, ...((following ?? []) as DmMessage[])];
+}
+
+export async function deleteDmMessage(
+  messageId: string
+): Promise<void> {
+  if (!messageId.trim()) {
+    throw new Error('Message unavailable.');
+  }
+
+  const { error } = await supabase.rpc(
+    'dm_delete_message',
+    { p_message_id: messageId.trim() }
+  );
+
+  if (error) throw new Error(error.message);
 }
 
 export async function sendDmMessage(

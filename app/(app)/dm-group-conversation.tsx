@@ -9,7 +9,7 @@ import {
   getDmSharedCollectionPreviews, type DmSharedCollectionPreview,
 } from '@/lib/supabase/direct-messages';
 import {
-  getGroupConversation, getGroupMembers, leaveGroup, listGroupMessages,
+  deleteGroupMessage, getGroupConversation, getGroupMembers, leaveGroup, listGroupMessages,
   markGroupRead, sendGroupMessage, type GroupMessage,
 } from '@/lib/supabase/group-messages';
 import { getProfilesByIds } from '@/lib/supabase/profiles';
@@ -36,6 +36,7 @@ type SheetState =
   | { type: 'options' }
   | { type: 'leave' }
   | { type: 'message'; message: GroupMessage }
+  | { type: 'confirmDeleteMessage'; message: GroupMessage }
   | { type: 'report'; userId: string }
   | { type: 'block'; userId: string }
   | { type: 'feedback'; title: string; message: string }
@@ -238,6 +239,47 @@ export default function GroupDmConversationScreen() {
     }
   }
 
+  async function confirmDeleteMessage(message: GroupMessage) {
+    if (
+      sheetBusy ||
+      !available ||
+      message.group_id !== id ||
+      message.sender_id !== userId ||
+      message.deleted_at
+    ) return;
+
+    setSheetBusy(true);
+    try {
+      await deleteGroupMessage(message.id);
+
+      setSheet(null);
+
+      // Update the local view immediately.
+      setMessages((previous) => previous.map((item) =>
+        item.id === message.id
+          ? {
+              ...item,
+              body: 'Message deleted',
+              shared_collection_id: null,
+              deleted_at: new Date().toISOString(),
+            }
+          : item
+      ));
+
+      await refresh(false, true);
+    } catch (cause) {
+      setSheet({
+        type: 'feedback',
+        title: 'Unable to delete message',
+        message: cause instanceof Error
+          ? cause.message
+          : 'Please try again.',
+      });
+    } finally {
+      setSheetBusy(false);
+    }
+  }
+
   const closeSheet = () => setSheet(null);
   const cancel: ActionSheetAction = { label: 'Cancel', variant: 'cancel', onPress: closeSheet };
   let sheetTitle: string | undefined;
@@ -251,7 +293,6 @@ export default function GroupDmConversationScreen() {
           setSheet(null);
           router.push({ pathname: '/dm-group-details', params: { groupId: id } });
         } },
-        { label: 'Leave Group', variant: 'destructive', onPress: () => setSheet({ type: 'leave' }) },
         cancel,
       ];
       break;
@@ -282,6 +323,32 @@ export default function GroupDmConversationScreen() {
           { label: 'Report Sender', onPress: () => setSheet({ type: 'report', userId: selectedMessage.sender_id }) } satisfies ActionSheetAction,
           { label: 'Block Sender', variant: 'destructive', onPress: () => setSheet({ type: 'block', userId: selectedMessage.sender_id }) } satisfies ActionSheetAction,
         ] : []),
+        ...(selectedMessage.sender_id === userId &&
+        !selectedMessage.deleted_at ? [
+          {
+            label: 'Delete Message',
+            variant: 'destructive',
+            onPress: () => setSheet({
+              type: 'confirmDeleteMessage',
+              message: selectedMessage,
+            }),
+          } satisfies ActionSheetAction,
+        ] : []),
+        cancel,
+      ];
+      break;
+    }
+    case 'confirmDeleteMessage': {
+      const target = sheet.message;
+      sheetTitle = 'Delete this message?';
+      sheetMessage =
+        'This replaces the message with "Message deleted" for everyone in the group.';
+      sheetActions = [
+        {
+          label: 'Delete Message',
+          variant: 'destructive',
+          onPress: () => { void confirmDeleteMessage(target); },
+        },
         cancel,
       ];
       break;
@@ -328,10 +395,32 @@ export default function GroupDmConversationScreen() {
           <View style={styles.state}><ActivityIndicator color={colors.tertiaryText} /></View>
         ) : error ? (
           <View style={styles.state}>
-            <AppText variant="body" style={styles.centerText}>{error}</AppText>
-            <Pressable accessibilityRole="button" onPress={() => void refresh()}>
-              <AppText variant="action">Try again</AppText>
-            </Pressable>
+            {error === 'Group unavailable.' ? (
+              <>
+                <AppText variant="selectionTitle" style={styles.centerText}>
+                  Conversation unavailable
+                </AppText>
+                <AppText variant="body" style={styles.centerText}>
+                  This group conversation is no longer available.
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.replace('/messages')}
+                >
+                  <AppText variant="action">Back to Messages</AppText>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <AppText variant="body" style={styles.centerText}>{error}</AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void refresh()}
+                >
+                  <AppText variant="action">Try again</AppText>
+                </Pressable>
+              </>
+            )}
           </View>
         ) : (
           <>
@@ -362,7 +451,7 @@ export default function GroupDmConversationScreen() {
                 return (
                   <View style={[styles.messageRow, own && styles.ownMessageRow]}>
                     <Pressable accessibilityRole="button"
-                      accessibilityLabel={item.shared_collection_id && sharedPreviews[item.shared_collection_id]
+                      accessibilityLabel={item.deleted_at ? 'Message deleted' : item.shared_collection_id && sharedPreviews[item.shared_collection_id]
                         ? `Open shared Top 3: ${sharedPreviews[item.shared_collection_id].title}`
                         : `${senderNames[item.sender_id] || 'Member'} message options`}
                       accessibilityHint={item.shared_collection_id && sharedPreviews[item.shared_collection_id]
@@ -378,16 +467,30 @@ export default function GroupDmConversationScreen() {
                           setSheet({ type: 'message', message: item });
                         }
                       }}
-                      onLongPress={() => setSheet({ type: 'message', message: item })}
+                      onLongPress={() => {
+                        if (!item.deleted_at) {
+                          setSheet({ type: 'message', message: item });
+                        }
+                      }}
+                      disabled={!!item.deleted_at}
                       style={[styles.bubble, {
-                        backgroundColor: own ? colors.accent : colors.surface,
+                        backgroundColor: item.deleted_at
+                          ? colors.surface
+                          : own ? colors.accent : colors.surface,
                       }]}>
                       {!own ? (
                         <AppText variant="caption" tone="secondary" style={styles.senderName}>
                           {senderNames[item.sender_id] || 'Group member'}
                         </AppText>
                       ) : null}
-                      {item.shared_collection_id ? (
+                      {item.deleted_at ? (
+                        <AppText
+                          variant="body"
+                          tone="secondary"
+                          style={{ fontStyle: 'italic' }}>
+                          Message deleted
+                        </AppText>
+                      ) : item.shared_collection_id ? (
                         <View style={styles.sharedCollection}>
                           <AppText variant="body" tone={own ? 'onPrimary' : 'primary'}>
                             {item.body}

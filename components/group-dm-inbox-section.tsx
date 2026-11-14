@@ -2,34 +2,40 @@ import AppText from '@/components/app-text';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import { subscribeToTableChanges } from '@/lib/supabase/realtime';
+import { getProfilesByIds } from '@/lib/supabase/profiles';
 import {
   getMyGroupReadStates, hasUnreadGroupMessages, listGroupConversations,
-  listMyGroupMemberships, respondToGroupInvitation,
-  type GroupConversation, type GroupMember,
+  listGroupMessages, listMyGroupMemberships, respondToGroupInvitation,
+  type GroupConversation, type GroupMember, type GroupMessage,
 } from '@/lib/supabase/group-messages';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 
-type GroupInboxRow = { group: GroupConversation; member: GroupMember; unread: boolean };
-type Props = { userId: string; searchQuery: string; refreshing: boolean };
+export type GroupInboxRow = {
+  group: GroupConversation;
+  member: GroupMember;
+  unread: boolean;
+  latest: GroupMessage | null;
+  senderName: string | null;
+};
 
-// Keep group timestamps consistent with the existing one-to-one DM cards.
-function relativeTime(timestamp: string | null): string {
-  if (!timestamp) return '';
-  const elapsed = Date.now() - new Date(timestamp).getTime();
-  if (!Number.isFinite(elapsed) || elapsed < 0) return '';
-  const minutes = Math.floor(elapsed / 60000);
-  if (minutes < 1) return 'Now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
+export function GroupAvatar() {
+  return (
+    <LinearGradient
+      colors={['#00D89A', '#00D2FD']}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={styles.groupAvatar}
+    >
+      <Ionicons name="people" size={25} color="#000000" />
+    </LinearGradient>
+  );
 }
 
-export default function GroupDmInboxSection({ userId, searchQuery, refreshing }: Props) {
-  const colors = useAppColors();
+export function useGroupDmInbox(userId: string, refreshing: boolean) {
   const [rows, setRows] = useState<GroupInboxRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null);
@@ -45,19 +51,41 @@ export default function GroupDmInboxSection({ userId, searchQuery, refreshing }:
     const byGroupId = new Map(memberships.map((member) => [member.group_id, member]));
     const readByGroupId = new Map(reads.map((read) => [read.group_id, read.last_read_at]));
     const result: GroupInboxRow[] = [];
-    // Keep queries bounded; invitations must never try to read group messages.
+    // Only accepted members may fetch messages. The RLS policy also hides
+    // pre-join, removed and blocked messages; invitations stay metadata-only.
     for (let offset = 0; offset < groups.length; offset += 4) {
       const batch = groups.slice(offset, offset + 4);
-      const flags = await Promise.all(batch.map((group) => {
+      const entries = await Promise.all(batch.map(async (group): Promise<GroupInboxRow | null> => {
         const member = byGroupId.get(group.id);
-        return member?.status === 'accepted' && group.last_message_at
-          ? hasUnreadGroupMessages(group.id, userId, readByGroupId.get(group.id) ?? null)
-          : Promise.resolve(false);
+        if (!member) return null;
+        if (member.status !== 'accepted' || !group.last_message_at) {
+          return { group, member, unread: false, latest: null, senderName: null };
+        }
+        const [page, unread] = await Promise.all([
+          listGroupMessages(group.id, 1),
+          hasUnreadGroupMessages(group.id, userId, readByGroupId.get(group.id) ?? null),
+        ]);
+        return { group, member, unread, latest: page[0] ?? null, senderName: null };
       }));
-      batch.forEach((group, index) => {
-        const member = byGroupId.get(group.id);
-        if (member) result.push({ group, member, unread: flags[index] });
-      });
+      for (const row of entries) if (row) result.push(row);
+    }
+
+    // Sender names are display-only: missing profiles fall back to "Member".
+    const senderIds = Array.from(new Set(result
+      .filter((row) => row.latest && row.latest.sender_id !== userId)
+      .map((row) => row.latest!.sender_id)));
+    if (senderIds.length) {
+      try {
+        const profiles = await getProfilesByIds(senderIds);
+        const names = new Map(profiles.map((profile) => [
+          profile.id, profile.displayName || profile.username,
+        ]));
+        for (const row of result) {
+          if (row.latest) row.senderName = names.get(row.latest.sender_id) ?? null;
+        }
+      } catch {
+        // Do not suppress an otherwise readable inbox if display names fail.
+      }
     }
     return result.sort((a, b) =>
       new Date(b.group.last_message_at || b.group.created_at).getTime() -
@@ -134,12 +162,8 @@ export default function GroupDmInboxSection({ userId, searchQuery, refreshing }:
     return () => { active = false; };
   }, [refreshing, load, userId]);
 
-  const filtered = useMemo(() => {
-    const term = searchQuery.trim().toLocaleLowerCase();
-    return term ? rows.filter((row) => row.group.name.toLocaleLowerCase().includes(term)) : rows;
-  }, [rows, searchQuery]);
-  const invitations = filtered.filter((row) => row.member.status === 'invited');
-  const groups = filtered.filter((row) => row.member.status === 'accepted');
+  const groups = useMemo(() => rows.filter((row) => row.member.status === 'accepted'), [rows]);
+  const invitations = useMemo(() => rows.filter((row) => row.member.status === 'invited'), [rows]);
 
   async function respond(groupId: string, accept: boolean) {
     if (!GROUP_DM_ENABLED || busyGroupId || !userId) return;
@@ -159,8 +183,30 @@ export default function GroupDmInboxSection({ userId, searchQuery, refreshing }:
     }
   }
 
-  if (!GROUP_DM_ENABLED || (!loading && !error && !rows.length)) return null;
-  if (!loading && !error && !filtered.length) return null;
+  function retry() {
+    setError(null);
+    setLoading(true);
+    void load().then((next) => { setRows(next); setError(null); }).catch((cause) => {
+      setError(cause instanceof Error ? cause.message : 'Unable to load groups.');
+    }).finally(() => setLoading(false));
+  }
+
+  return { groups, invitations, loading, error, busyGroupId, respond, retry };
+}
+
+type InvitationsProps = {
+  inbox: ReturnType<typeof useGroupDmInbox>;
+  searchQuery: string;
+};
+
+export default function GroupDmInboxSection({ inbox, searchQuery }: InvitationsProps) {
+  const colors = useAppColors();
+  const { invitations, loading, error, busyGroupId, respond, retry } = inbox;
+  const term = searchQuery.trim().toLocaleLowerCase();
+  const filteredInvitations = term
+    ? invitations.filter((row) => row.group.name.toLocaleLowerCase().includes(term))
+    : invitations;
+  if (!GROUP_DM_ENABLED || (!loading && !error && !filteredInvitations.length)) return null;
 
   return (
     <View style={styles.section}>
@@ -168,23 +214,18 @@ export default function GroupDmInboxSection({ userId, searchQuery, refreshing }:
       {error ? (
         <View style={styles.error}>
           <AppText variant="body" tone="secondary">{error}</AppText>
-          <Pressable accessibilityRole="button" onPress={() => {
-            setError(null); setLoading(true);
-            void load().then(setRows).catch((cause) => {
-              setError(cause instanceof Error ? cause.message : 'Unable to load groups.');
-            }).finally(() => setLoading(false));
-          }}>
+          <Pressable accessibilityRole="button" onPress={retry}>
             <AppText variant="action">Try again</AppText>
           </Pressable>
         </View>
       ) : null}
-      {invitations.length ? (
+      {filteredInvitations.length ? (
         <View style={styles.subsection}>
           <AppText variant="sectionTitle" style={styles.heading}>Group invitations</AppText>
-          {invitations.map(({ group }) => (
+          {filteredInvitations.map(({ group }) => (
             <View key={group.id} style={[styles.card, { backgroundColor: colors.surface }]}>
               <View style={styles.identity}>
-                <Ionicons name="people-circle-outline" size={38} color={colors.accent} />
+                <GroupAvatar />
                 <View style={styles.titleBlock}>
                   <AppText variant="selectionTitle" numberOfLines={2}>{group.name}</AppText>
                   <AppText variant="caption" tone="secondary">You're invited to join</AppText>
@@ -208,35 +249,13 @@ export default function GroupDmInboxSection({ userId, searchQuery, refreshing }:
           ))}
         </View>
       ) : null}
-      {groups.length ? (
-        <View style={styles.subsection}>
-          <AppText variant="sectionTitle" style={styles.heading}>Group conversations</AppText>
-          {groups.map(({ group, unread }) => (
-            <Pressable key={group.id} accessibilityRole="button"
-              accessibilityLabel={`Open group conversation ${group.name}`}
-              onPress={() => router.push({ pathname: '/dm-group-conversation', params: { groupId: group.id } })}
-              style={[styles.card, styles.groupRow, { backgroundColor: colors.surface }]}>
-              <Ionicons name="people-circle-outline" size={44} color={colors.accent} />
-              <View style={styles.titleBlock}>
-                <AppText variant="selectionTitle" numberOfLines={1}>{group.name}</AppText>
-                <AppText variant="caption" tone="tertiary" numberOfLines={1}>
-                  {group.last_message_at ? `Group · ${relativeTime(group.last_message_at)}` : 'Group · No messages yet'}
-                </AppText>
-              </View>
-              {unread ? <View accessibilityLabel="Unread group message"
-                style={[styles.unreadDot, { backgroundColor: colors.accent }]} /> : (
-                <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
-              )}
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { paddingBottom: 12 },
+  groupAvatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   subsection: { marginTop: 16, gap: 10 },
   heading: { marginHorizontal: 20, marginBottom: 2 },
   loading: { padding: 12 },
@@ -246,6 +265,4 @@ const styles = StyleSheet.create({
   titleBlock: { flex: 1, minWidth: 0, gap: 2 },
   actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, borderRadius: 10, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
-  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76 },
-  unreadDot: { width: 10, height: 10, borderRadius: 5 },
 });

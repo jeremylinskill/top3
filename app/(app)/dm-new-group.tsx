@@ -1,9 +1,12 @@
 import AppText from '@/components/app-text';
-import ScreenHeader from '@/components/screen-header';
+import PrimaryButton from '@/components/primary-button';
+import PageHeader from '@/components/page-header';
+import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import SearchInput from '@/components/search-input';
 import UserAvatar from '@/components/user-avatar';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { useAuth } from '@/hooks/use-auth';
+import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import { listDmShareRecipientIds } from '@/lib/supabase/direct-messages';
 import { createGroup } from '@/lib/supabase/group-messages';
@@ -12,18 +15,23 @@ import type { UserProfile } from '@/types/user-profile';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import Reanimated from 'react-native-reanimated';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function NewDmGroupScreen() {
   const colors = useAppColors();
+  const insets = useSafeAreaInsets();
+  const ignoreScroll = useCallback((_y: number) => {}, []);
+  const ignoreScrolled = useCallback((_scrolled: boolean) => {}, []);
+  const { scrollHandler: onHeaderScroll, headerStyle } =
+    useHomeStickyHeader(ignoreScroll, ignoreScrolled);
   const { user } = useAuth();
   const userId = user?.id ?? '';
   const [name, setName] = useState('');
@@ -101,17 +109,50 @@ export default function NewDmGroupScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right', 'bottom']}
+    <SafeAreaView edges={['left', 'right', 'bottom']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader showBackButton centerTitle="New Group" />
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[
+          styles.stickyHeader,
+          { height: insets.top + SCREEN_HEADER_HEIGHT + 16 },
+          headerStyle,
+        ]}>
+        <ScreenHeader
+          showBackButton
+          overlay
+          featheredBackdrop
+          androidStatusBarGlass
+        />
+      </Reanimated.View>
       {!GROUP_DM_ENABLED ? (
         <View style={styles.state}>
           <AppText variant="body" tone="secondary">Group messaging is unavailable.</AppText>
         </View>
       ) : (
         <>
-          <View style={styles.fields}>
-            <AppText variant="label">Group name</AppText>
+          <Reanimated.FlatList
+            data={loading ? [] : filtered}
+            onScroll={onHeaderScroll}
+            scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            keyExtractor={(person) => person.id}
+            style={styles.peopleList}
+            contentContainerStyle={[
+              styles.list,
+              {
+                paddingTop: insets.top + SCREEN_HEADER_HEIGHT,
+                paddingBottom: insets.bottom + 24,
+              },
+            ]}
+            ListHeaderComponent={
+              <>
+                <PageHeader
+                  title="New Group"
+                  subtitle="Invite 2–9 mutual followers. Everyone must accept."
+                />
+                <View style={styles.fields}>
             <TextInput
               value={name}
               onChangeText={setName}
@@ -121,24 +162,17 @@ export default function NewDmGroupScreen() {
               accessibilityLabel="Group name"
               style={[styles.nameInput, { color: colors.text, backgroundColor: colors.surface }]}
             />
-            <AppText variant="body" tone="secondary">
-              Choose 2–9 people who follow you back. Everyone must accept their invitation.
-            </AppText>
             <SearchInput borderless value={query} onChangeText={setQuery}
               onClear={() => setQuery('')} placeholder="Search people"
               accessibilityLabel="Search people to invite" />
-            <AppText variant="label">{selectedIds.length} of 9 selected · 2 minimum</AppText>
+            <AppText variant="body">
+              {selectedIds.length} of 9 selected · 2 minimum
+            </AppText>
             {error ? <AppText variant="body" style={{ color: colors.accent }}>{error}</AppText> : null}
-          </View>
-          {loading ? (
-            <View style={styles.state}><ActivityIndicator color={colors.accent} /></View>
-          ) : (
-            <FlatList
-              data={filtered}
-              keyboardShouldPersistTaps="handled"
-              keyExtractor={(person) => person.id}
-              contentContainerStyle={styles.list}
-              renderItem={({ item }) => {
+                </View>
+              </>
+            }
+            renderItem={({ item }) => {
                 const displayName = item.displayName || item.username;
                 const selected = selectedIds.includes(item.id);
                 return (
@@ -148,39 +182,39 @@ export default function NewDmGroupScreen() {
                     accessibilityLabel={`Invite ${displayName}`}
                     disabled={creating || (!selected && selectedIds.length >= 9)}
                     onPress={() => togglePerson(item.id)}
-                    style={[styles.row, { borderBottomColor: colors.border }]}>
-                    <UserAvatar displayName={displayName} avatarUrl={item.avatarUrl} size={44} />
+                    style={[styles.row, { backgroundColor: colors.surface }]}>
+                    <UserAvatar displayName={displayName} avatarUrl={item.avatarUrl} size={52} />
                     <View style={styles.profileText}>
-                      <AppText variant="label" numberOfLines={1}>{displayName}</AppText>
+                      <AppText variant="selectionTitle" numberOfLines={1}>{displayName}</AppText>
                       <AppText variant="body" tone="secondary" numberOfLines={1}>
                         @{item.username}
                       </AppText>
                     </View>
                     <Ionicons name={selected ? 'checkbox' : 'square-outline'}
-                      size={24} color={selected ? colors.accent : colors.tertiaryText} />
+                      size={24} color={selected ? colors.accent : colors.secondaryText} />
                   </Pressable>
                 );
               }}
-              ListEmptyComponent={
+            ListEmptyComponent={
+              loading ? (
+                <View style={styles.state}>
+                  <ActivityIndicator color={colors.accent} />
+                </View>
+              ) : (
                 <View style={styles.state}>
                   <AppText variant="body" tone="secondary" style={styles.centerText}>
                     {query.trim() ? 'No matching people.' : 'No mutual followers available yet.'}
                   </AppText>
                 </View>
-              }
-            />
-          )}
+              )
+            }
+          />
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Create group and send invitations"
-              disabled={!canCreate}
+            <PrimaryButton
+              title={creating ? 'Creating Group…' : 'Create Group'}
               onPress={() => void submit()}
-              style={[styles.button, { backgroundColor: colors.accent, opacity: canCreate ? 1 : 0.45 }]}>
-              {creating ? <ActivityIndicator color="#151515" /> : (
-                <AppText variant="label" tone="onPrimary">Create Group</AppText>
-              )}
-            </Pressable>
+              disabled={!canCreate}
+            />
           </View>
         </>
       )}
@@ -190,13 +224,35 @@ export default function NewDmGroupScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  fields: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, gap: 10 },
+  stickyHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
+  peopleList: { flex: 1 },
+  fields: {
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 16,
+    gap: 14,
+  },
   nameInput: { borderRadius: 12, minHeight: 50, paddingHorizontal: 14, fontSize: 16 },
   state: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 25, paddingVertical: 22 },
   centerText: { textAlign: 'center' },
   list: { flexGrow: 1, paddingBottom: 24 },
-  row: { paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    minHeight: 80,
+    borderRadius: 18,
+  },
   profileText: { flex: 1, gap: 3 },
   footer: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
-  button: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 12 },
 });

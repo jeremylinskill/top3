@@ -222,14 +222,14 @@ export default {
           messageId = event.id;
           const { data: message, error: messageError } = await ctx.supabaseAdmin
             .from("dm_group_messages")
-            .select("id,group_id,sender_id,created_at,removed_at")
+            .select("id,group_id,sender_id,created_at,removed_at,deleted_at")
             .eq("id", messageId)
             .maybeSingle();
           if (messageError) {
             console.error("Unable to resolve group message for push:", messageError);
             return Response.json({ error: "Group message lookup failed." }, { status: 500 });
           }
-          if (!message || message.removed_at || !isUuid(message.group_id) || !isUuid(message.sender_id)) {
+          if (!message || message.removed_at || message.deleted_at || !isUuid(message.group_id) || !isUuid(message.sender_id)) {
             return Response.json({ skipped: true, reason: "Group message unavailable." });
           }
           groupId = message.group_id;
@@ -406,14 +406,14 @@ export default {
 
         const { data: message, error: messageError } = await ctx.supabaseAdmin
           .from("dm_messages")
-          .select("id,conversation_id,sender_id,removed_at")
+          .select("id,conversation_id,sender_id,removed_at,deleted_at")
           .eq("id", messageId)
           .maybeSingle();
         if (messageError) {
           console.error("Unable to resolve DM push event:", messageError);
           return Response.json({ error: "Unable to resolve DM event." }, { status: 500 });
         }
-        if (!message || message.removed_at) {
+        if (!message || message.removed_at || message.deleted_at) {
           return Response.json({ skipped: true, reason: "Message unavailable." });
         }
 

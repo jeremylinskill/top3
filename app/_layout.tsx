@@ -184,7 +184,7 @@ function routeFromNotificationData(
       recipientUserId &&
       recipientUserId === currentUserId
     ) {
-      router.push({ pathname: '/dm-conversation', params: { conversationId } });
+      router.navigate({ pathname: '/dm-conversation', params: { conversationId } });
     }
     return;
   }
@@ -204,9 +204,15 @@ function routeFromNotificationData(
       return;
     }
     if (type === 'group_invitation') {
-      router.push('/messages');
+      router.navigate({
+        pathname: '/messages',
+        params: {
+          notificationGroupId: groupId,
+          notificationCheck: String(Date.now()),
+        },
+      });
     } else {
-      router.push({ pathname: '/dm-group-conversation', params: { groupId } });
+      router.navigate({ pathname: '/dm-group-conversation', params: { groupId } });
     }
     return;
   }

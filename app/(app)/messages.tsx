@@ -1,6 +1,7 @@
 import AppText from '@/components/app-text';
-import GroupDmInboxSection from '@/components/group-dm-inbox-section';
+import GroupDmInboxSection, { GroupAvatar, useGroupDmInbox, type GroupInboxRow } from '@/components/group-dm-inbox-section';
 import PageHeader from '@/components/page-header';
+import PrimaryButton from '@/components/primary-button';
 import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import SearchInput from '@/components/search-input';
 import UserAvatar from '@/components/user-avatar';
@@ -8,13 +9,13 @@ import { useAppColors } from '@/hooks/use-app-colors';
 import { useAuth } from '@/hooks/use-auth';
 import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { DM_NAV_ENABLED, GROUP_DM_ENABLED } from '@/lib/dm-availability';
+import { getCachedDmRecipients, loadDmRecipientProfiles } from '@/lib/dm-recipient-profiles-cache';
 import {
   getMyDmReadStates,
   getDmConversationsByIds,
   hasUnreadDmMessages,
   getOtherDmParticipant,
   listDmConversations,
-  listDmShareRecipientIds,
   openDmConversation,
   listDmMessages,
   searchDmMessages,
@@ -22,11 +23,16 @@ import {
   type DmMessage,
 } from '@/lib/supabase/direct-messages';
 import { getProfilesByIds } from '@/lib/supabase/profiles';
+import {
+  getGroupConversation,
+  listMyGroupMemberships,
+} from '@/lib/supabase/group-messages';
 import { subscribeToTableChanges } from '@/lib/supabase/realtime';
 import type { UserProfile } from '@/types/user-profile';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Reanimated from 'react-native-reanimated';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -53,6 +59,10 @@ type ConversationItem = {
   unread: boolean;
 };
 
+type InboxItem =
+  | { kind: 'direct'; item: ConversationItem }
+  | { kind: 'group'; item: GroupInboxRow };
+
 function relativeTime(timestamp: string | null): string {
   if (!timestamp) return '';
   const elapsed = Date.now() - new Date(timestamp).getTime();
@@ -63,6 +73,15 @@ function relativeTime(timestamp: string | null): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
   return `${Math.floor(hours / 24)}d ago`;
+}
+
+function previewText(message: Pick<DmMessage, 'body' | 'shared_collection_id'>): string {
+  if (message.shared_collection_id) return 'Shared a Top 3';
+  return message.body.replace(/\s+/g, ' ').trim() || 'Message';
+}
+
+function shortTime(timestamp: string): string {
+  return relativeTime(timestamp).replace(/ ago$/, '');
 }
 
 export default function MessagesScreen() {
@@ -88,6 +107,56 @@ export default function MessagesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
+  const groupInbox = useGroupDmInbox(userId, refreshing);
+  const params = useLocalSearchParams<{
+    notificationGroupId?: string;
+    notificationCheck?: string;
+  }>();
+  const notificationGroupId =
+    GROUP_DM_ENABLED && typeof params.notificationGroupId === 'string'
+      ? params.notificationGroupId : '';
+  const invitationKey =
+    `${notificationGroupId}:${params.notificationCheck ?? ''}`;
+
+  const [invitationResult, setInvitationResult] = useState<{
+    key: string;
+    status: 'available' | 'unavailable' | 'error';
+  } | null>(null);
+
+  useEffect(() => {
+    if (!notificationGroupId || !userId) return;
+    let active = true;
+
+    void Promise.all([
+      getGroupConversation(notificationGroupId),
+      listMyGroupMemberships(userId),
+    ]).then(([group, memberships]) => {
+      if (!active) return;
+      const membership = memberships.find(
+        (member) => member.group_id === notificationGroupId
+      );
+      const accessible = !!group && (
+        membership?.status === 'invited' ||
+        membership?.status === 'accepted'
+      );
+      setInvitationResult({
+        key: invitationKey,
+        status: accessible ? 'available' : 'unavailable',
+      });
+    }).catch(() => {
+      if (active) {
+        setInvitationResult({ key: invitationKey, status: 'error' });
+      }
+    });
+
+    return () => { active = false; };
+  }, [notificationGroupId, invitationKey, userId]);
+
+  const invitationStatus = notificationGroupId
+    ? invitationResult?.key === invitationKey
+      ? invitationResult.status
+      : 'checking'
+    : 'none';
 
   const refresh = useCallback(async (pull = false, silent = false) => {
     const current = ++generation.current;
@@ -188,24 +257,23 @@ export default function MessagesScreen() {
       setPeopleError(null);
       return () => { active = false; };
     }
-    setPeopleLoading(true);
+    // Render previously validated recipients immediately when returning here.
+    // Refresh in the background; the server remains the source of truth.
+    const cached = getCachedDmRecipients(userId);
+    setEligiblePeople(cached ?? []);
+    setPeopleLoading(cached === null);
     setPeopleError(null);
-    void (async () => {
-      try {
-        const ids = await listDmShareRecipientIds();
-        const profiles = ids.length ? await getProfilesByIds(ids) : [];
-        if (active) setEligiblePeople(profiles);
-      } catch (cause) {
-        if (active) {
-          setEligiblePeople([]);
-          setPeopleError(
-            cause instanceof Error ? cause.message : 'Unable to load people.'
-          );
-        }
-      } finally {
-        if (active) setPeopleLoading(false);
+    void loadDmRecipientProfiles(userId).then((profiles) => {
+      if (active) setEligiblePeople(profiles);
+    }).catch((cause) => {
+      if (active && cached === null) {
+        setPeopleError(
+          cause instanceof Error ? cause.message : 'Unable to load people.'
+        );
       }
-    })();
+    }).finally(() => {
+      if (active) setPeopleLoading(false);
+    });
     return () => { active = false; };
   }, [userId]));
 
@@ -231,6 +299,24 @@ export default function MessagesScreen() {
         handle.toLocaleLowerCase().includes(normalizedQuery);
     });
   }, [startedConversations, normalizedQuery]);
+
+  // Combine accepted groups and started one-to-one chats by latest activity.
+  // Invitations remain separate because they require an explicit response.
+  const unifiedConversations = useMemo<InboxItem[]>(() => {
+    const direct: InboxItem[] = matchingConversations.map((item) => ({ kind: 'direct', item }));
+    const groups: InboxItem[] = GROUP_DM_ENABLED
+      ? groupInbox.groups.filter(({ group }) =>
+          !normalizedQuery || group.name.toLocaleLowerCase().includes(normalizedQuery)
+        ).map((item) => ({ kind: 'group', item }))
+      : [];
+    const activity = (row: InboxItem): number => {
+      const timestamp = row.kind === 'group'
+        ? row.item.group.last_message_at ?? row.item.group.created_at
+        : row.item.latest?.created_at ?? row.item.conversation.created_at;
+      return new Date(timestamp).getTime() || 0;
+    };
+    return [...direct, ...groups].sort((a, b) => activity(b) - activity(a));
+  }, [matchingConversations, groupInbox.groups, normalizedQuery]);
 
   const matchingPeople = useMemo(() => {
     if (!DM_NAV_ENABLED || normalizedQuery.length < 2) return [];
@@ -370,7 +456,7 @@ export default function MessagesScreen() {
 
   return (
     <SafeAreaView
-      edges={['left', 'right', 'bottom']}
+      edges={['left', 'right']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
       <Reanimated.View
         pointerEvents="box-none"
@@ -384,12 +470,112 @@ export default function MessagesScreen() {
           overlay
           featheredBackdrop
           androidStatusBarGlass
-          rightIconName="create-outline"
+          rightIconName={
+            notificationGroupId && invitationStatus !== 'available'
+              ? undefined
+              : 'create-outline'
+          }
           rightAccessibilityLabel="New message"
           onRightPress={() => router.push('/dm-new-conversation')}
         />
       </Reanimated.View>
-      {loading && !refreshing ? (
+      {notificationGroupId && invitationStatus !== 'available' ? (
+        <View style={[
+          styles.fallback,
+          { paddingTop: insets.top + SCREEN_HEADER_HEIGHT },
+        ]}>
+          <View style={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 20,
+            paddingBottom: 48,
+          }}>
+            {invitationStatus === 'checking' ? (
+              <ActivityIndicator color={colors.tertiaryText} />
+            ) : (
+              <View style={{
+                width: '100%',
+                maxWidth: 400,
+                paddingTop: 36,
+                paddingBottom: 28,
+                paddingHorizontal: 24,
+                backgroundColor: colors.surface,
+                borderRadius: 24,
+                borderWidth: 1,
+                borderColor: colors.border,
+                alignItems: 'center',
+                shadowColor: '#000',
+                shadowOpacity: 0.05,
+                shadowRadius: 16,
+                shadowOffset: { width: 0, height: 6 },
+                elevation: 2,
+              }}>
+                <LinearGradient
+                  colors={['#00D89A', '#00D2FD']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={{
+                    width: 90,
+                    height: 90,
+                    borderRadius: 45,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 28,
+                  }}
+                >
+                  <Ionicons
+                    name={
+                      invitationStatus === 'unavailable'
+                        ? 'chatbubbles-outline'
+                        : 'cloud-offline-outline'
+                    }
+                    size={40}
+                    color="#111111"
+                  />
+                </LinearGradient>
+
+                <AppText
+                  variant="selectionTitle"
+                  style={{
+                    textAlign: 'center',
+                    fontSize: 25,
+                    lineHeight: 32,
+                    marginBottom: 12,
+                  }}
+                >
+                  {invitationStatus === 'unavailable'
+                    ? 'Conversation unavailable'
+                    : 'Unable to load conversation'}
+                </AppText>
+
+                <AppText
+                  variant="body"
+                  tone="secondary"
+                  style={{
+                    textAlign: 'center',
+                    lineHeight: 24,
+                    marginBottom: 28,
+                  }}
+                >
+                  {invitationStatus === 'unavailable'
+                    ? 'This group conversation is no longer available.'
+                    : "We couldn't check this conversation. Please try again later."}
+                </AppText>
+
+                <PrimaryButton
+                  title="Back to Messages"
+                  onPress={() => router.setParams({
+                    notificationGroupId: '',
+                    notificationCheck: '',
+                  })}
+                  style={{ width: '100%' }}
+                />
+              </View>
+            )}
+          </View>
+        </View>
+      ) : loading && !refreshing ? (
         <View style={[styles.fallback, { paddingTop: insets.top + SCREEN_HEADER_HEIGHT }]}>
           {listHeading}
           <View style={styles.state}>
@@ -411,28 +597,28 @@ export default function MessagesScreen() {
         <Reanimated.FlatList
           onScroll={onHeaderScroll}
           scrollEventThrottle={16}
-          data={normalizedQuery ? matchingConversations : startedConversations}
+          data={unifiedConversations}
           ListHeaderComponent={
             <>
               {listHeading}
-              {GROUP_DM_ENABLED ? <GroupDmInboxSection userId={userId} searchQuery={query} refreshing={refreshing} /> : null}
-              {(!normalizedQuery || matchingConversations.length > 0) ? (
+              {GROUP_DM_ENABLED ? <GroupDmInboxSection inbox={groupInbox} searchQuery={query} /> : null}
+              {(!normalizedQuery || unifiedConversations.length > 0) ? (
                 <AppText variant="sectionTitle" style={styles.conversationsHeading}>
                   Conversations
                 </AppText>
               ) : null}
-              {!normalizedQuery && startedConversations.length === 0 ? (
+              {!normalizedQuery && unifiedConversations.length === 0 && !groupInbox.loading ? (
                 <AppText variant="body" tone="secondary" style={styles.noConversationsHint}>
                   No conversations yet.
                 </AppText>
               ) : null}
             </>
           }
-          keyExtractor={(item) => item.conversation.id}
+          keyExtractor={(row) => row.kind === 'group' ? `group:${row.item.group.id}` : `direct:${row.item.conversation.id}`}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.list,
-            { paddingTop: insets.top + SCREEN_HEADER_HEIGHT },
+            { paddingTop: insets.top + SCREEN_HEADER_HEIGHT, paddingBottom: insets.bottom + 24 },
           ]}
           refreshControl={
             <RefreshControl
@@ -441,7 +627,49 @@ export default function MessagesScreen() {
               tintColor={colors.tertiaryText}
             />
           }
-          renderItem={({ item }) => {
+          renderItem={({ item: row }) => {
+            if (row.kind === 'group') {
+              const { group, unread, latest, senderName } = row.item;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open group conversation ${group.name}`}
+                  onPress={() => router.push({
+                    pathname: '/dm-group-conversation',
+                    params: { groupId: group.id },
+                  })}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.conversationCard,
+                    { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 },
+                  ]}>
+                  <GroupAvatar />
+                  <View style={styles.rowContent}>
+                    <View style={styles.conversationTitleRow}>
+                      <AppText variant="selectionTitle" numberOfLines={1} style={[styles.name, styles.conversationName]}>
+                        {group.name}
+                      </AppText>
+                      <AppText variant="caption" tone="tertiary" style={styles.conversationTime}>
+                        {shortTime(latest?.created_at ?? group.created_at)}
+                      </AppText>
+                    </View>
+                    <View style={styles.conversationPreviewRow}>
+                      <AppText variant="body" tone="tertiary" numberOfLines={1} style={styles.conversationPreview}>
+                        {latest
+                          ? `${latest.sender_id === userId ? 'You' : senderName || 'Member'}: ${previewText(latest)}`
+                          : 'No messages yet'}
+                      </AppText>
+                      {unread ? (
+                        <View accessibilityLabel="Unread group message"
+                          style={[styles.unreadDot, { backgroundColor: colors.accent }]} />
+                      ) : null}
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            }
+
+            const item = row.item;
             const name = item.profile?.displayName || item.profile?.username || 'Top 3 member';
             return (
               <Pressable
@@ -458,19 +686,26 @@ export default function MessagesScreen() {
                 ]}>
                 <UserAvatar displayName={name} avatarUrl={item.profile?.avatarUrl} size={52} />
                 <View style={styles.rowContent}>
-                  <AppText variant="selectionTitle" numberOfLines={1} style={styles.name}>
-                    {name}
-                  </AppText>
-                  <AppText variant="caption" tone="tertiary" numberOfLines={1}>
-                    {item.latest ? relativeTime(item.latest.created_at) : 'Start a conversation'}
-                  </AppText>
+                  <View style={styles.conversationTitleRow}>
+                    <AppText variant="selectionTitle" numberOfLines={1} style={[styles.name, styles.conversationName]}>
+                      {name}
+                    </AppText>
+                    <AppText variant="caption" tone="tertiary" style={styles.conversationTime}>
+                      {shortTime(item.latest?.created_at ?? item.conversation.created_at)}
+                    </AppText>
+                  </View>
+                  <View style={styles.conversationPreviewRow}>
+                    <AppText variant="body" tone="tertiary" numberOfLines={1} style={styles.conversationPreview}>
+                      {item.latest
+                        ? `${item.latest.sender_id === userId ? 'You: ' : ''}${previewText(item.latest)}`
+                        : 'Start a conversation'}
+                    </AppText>
+                    {item.unread ? (
+                      <View accessibilityLabel="Unread message"
+                        style={[styles.unreadDot, { backgroundColor: colors.accent }]} />
+                    ) : null}
+                  </View>
                 </View>
-                {item.unread ? (
-                  <View
-                    accessibilityLabel="Unread message"
-                    style={[styles.unreadDot, { backgroundColor: colors.accent }]}
-                  />
-                ) : null}
               </Pressable>
             );
           }}
@@ -482,7 +717,11 @@ export default function MessagesScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="See all people you can message"
                   onPress={() => router.push('/dm-new-conversation')}
-                  hitSlop={10}>
+                  hitSlop={10}
+                  style={({ pressed }) => [
+                    styles.seeAllPill,
+                    { backgroundColor: colors.border, opacity: pressed ? 0.75 : 1 },
+                  ]}>
                   <AppText variant="label"><Text style={{ color: colors.accent }}>See all</Text></AppText>
                 </Pressable>
               </View>
@@ -514,7 +753,7 @@ export default function MessagesScreen() {
                         <AppText variant="selectionTitle" numberOfLines={1} style={styles.name}>
                           {name}
                         </AppText>
-                        <AppText variant="caption" tone="tertiary" numberOfLines={1}>
+                        <AppText variant="body" tone="secondary" numberOfLines={1}>
                           @{person.username}
                         </AppText>
                       </View>
@@ -630,6 +869,14 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     gap: 12,
   },
+  seeAllPill: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   suggestionsState: { paddingHorizontal: 20, paddingVertical: 14 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, gap: 14 },
   conversationCard: {
@@ -642,6 +889,11 @@ const styles = StyleSheet.create({
   },
   rowContent: { flex: 1, gap: 4 },
   name: { flexShrink: 1 },
+  conversationTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  conversationName: { flex: 1, minWidth: 0 },
+  conversationTime: { flexShrink: 0 },
+  conversationPreviewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  conversationPreview: { flex: 1, minWidth: 0, fontWeight: '400' },
   unreadDot: { width: 9, height: 9, borderRadius: 5 },
   state: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 28, gap: 14 },
   stateText: { textAlign: 'center' },

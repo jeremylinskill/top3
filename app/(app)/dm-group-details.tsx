@@ -1,31 +1,43 @@
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
-import ScreenHeader from '@/components/screen-header';
+import { GroupAvatar } from '@/components/group-dm-inbox-section';
+import PageHeader from '@/components/page-header';
+import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import SearchInput from '@/components/search-input';
 import UserAvatar from '@/components/user-avatar';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { useAuth } from '@/hooks/use-auth';
+import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import { listDmShareRecipientIds } from '@/lib/supabase/direct-messages';
 import {
-  getGroupConversation, getGroupMembers, inviteToGroup,
+  deleteGroup, leaveGroup, getGroupConversation, getGroupMembers, getGroupIneligibleInviteeIds, inviteToGroup,
   type GroupConversation, type GroupMember,
 } from '@/lib/supabase/group-messages';
 import { getProfilesByIds } from '@/lib/supabase/profiles';
 import type { UserProfile } from '@/types/user-profile';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Reanimated from 'react-native-reanimated';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type SheetState =
   | { type: 'invite'; person: UserProfile }
+  | { type: 'options' }
+  | { type: 'confirmDelete' }
+  | { type: 'confirmLeave' }
   | { type: 'feedback'; title: string; message: string }
   | null;
 
 export default function GroupDmDetailsScreen() {
   const colors = useAppColors();
+  const insets = useSafeAreaInsets();
+  const ignoreScroll = useCallback((_y: number) => {}, []);
+  const ignoreScrolled = useCallback((_scrolled: boolean) => {}, []);
+  const { scrollHandler: onHeaderScroll, headerStyle } =
+    useHomeStickyHeader(ignoreScroll, ignoreScrolled);
   const { user } = useAuth();
   const { groupId } = useLocalSearchParams<{ groupId?: string | string[] }>();
   const id = GROUP_DM_ENABLED && typeof groupId === 'string' ? groupId : '';
@@ -41,6 +53,7 @@ export default function GroupDmDetailsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [managingGroup, setManagingGroup] = useState(false);
   const generation = useRef(0);
 
   const refresh = useCallback(async (pull = false) => {
@@ -74,8 +87,15 @@ export default function GroupDmDetailsScreen() {
       let inviteError: string | null = null;
       if (conversation.created_by === userId && roster.length < 10) {
         try {
-          const ids = await listDmShareRecipientIds();
-          const existingIds = new Set(roster.map((member) => member.user_id));
+          const [ids, ineligibleIds] = await Promise.all([
+            listDmShareRecipientIds(),
+            getGroupIneligibleInviteeIds(id),
+          ]);
+
+          const existingIds = new Set([
+            ...roster.map((member) => member.user_id),
+            ...ineligibleIds,
+          ]);
           const availableIds = ids.filter((personId) =>
             personId !== userId && !existingIds.has(personId));
           const candidates = availableIds.length ? await getProfilesByIds(availableIds) : [];
@@ -137,14 +157,90 @@ export default function GroupDmDetailsScreen() {
     }
   }
 
+  async function confirmManagement(action: 'delete' | 'leave') {
+    if (managingGroup || !id) return;
+    if (action === 'delete' && !creator) return;
+    if (action === 'leave' && creator) return;
+
+    setManagingGroup(true);
+    try {
+      if (action === 'delete') {
+        await deleteGroup(id);
+      } else {
+        await leaveGroup(id);
+      }
+      setSheet(null);
+      router.replace('/messages');
+    } catch (cause) {
+      setSheet({
+        type: 'feedback',
+        title: action === 'delete'
+          ? 'Unable to delete group'
+          : 'Unable to leave group',
+        message: cause instanceof Error
+          ? cause.message
+          : 'Please try again.',
+      });
+    } finally {
+      setManagingGroup(false);
+    }
+  }
+
   const closeSheet = () => setSheet(null);
   const invitee = sheet?.type === 'invite' ? sheet.person : null;
+  const cancel: ActionSheetAction = {
+    label: 'Cancel',
+    variant: 'cancel',
+    onPress: closeSheet,
+  };
+
   const sheetActions: ActionSheetAction[] = invitee ? [
     { label: 'Send Invitation', onPress: () => { void sendInvitation(invitee); } },
-    { label: 'Cancel', variant: 'cancel', onPress: closeSheet },
+    cancel,
+  ] : sheet?.type === 'options' ? [
+    {
+      label: creator ? 'Delete Group' : 'Leave Group',
+      variant: 'destructive',
+      onPress: () => setSheet(
+        creator ? { type: 'confirmDelete' } : { type: 'confirmLeave' }
+      ),
+    },
+    cancel,
+  ] : sheet?.type === 'confirmDelete' ? [
+    {
+      label: 'Delete Group',
+      variant: 'destructive',
+      onPress: () => { void confirmManagement('delete'); },
+    },
+    cancel,
+  ] : sheet?.type === 'confirmLeave' ? [
+    {
+      label: 'Leave Group',
+      variant: 'destructive',
+      onPress: () => { void confirmManagement('leave'); },
+    },
+    cancel,
   ] : sheet?.type === 'feedback' ? [
     { label: 'OK', onPress: closeSheet },
   ] : [];
+
+  const sheetTitle =
+    sheet?.type === 'invite' ? 'Invite to group?' :
+    sheet?.type === 'feedback' ? sheet.title :
+    sheet?.type === 'options' ? 'Group options' :
+    sheet?.type === 'confirmDelete' ? 'Delete this group?' :
+    sheet?.type === 'confirmLeave' ? 'Leave this group?' :
+    undefined;
+
+  const sheetMessage =
+    sheet?.type === 'invite'
+      ? `Send ${sheet.person.displayName || sheet.person.username} an invitation to join ${group?.name || 'this group'}?`
+    : sheet?.type === 'feedback' ? sheet.message
+    : sheet?.type === 'confirmDelete'
+      ? 'This permanently deletes the group and its messages for everyone.'
+    : sheet?.type === 'confirmLeave'
+      ? 'You will lose access to this conversation and its messages.'
+    : undefined;
 
   const renderMember = (member: GroupMember) => {
     const profile = profiles[member.user_id];
@@ -155,8 +251,8 @@ export default function GroupDmDetailsScreen() {
       <View key={member.user_id} style={[styles.memberRow, { borderBottomColor: colors.border }]}>
         <UserAvatar displayName={name} avatarUrl={profile?.avatarUrl} size={44} />
         <View style={styles.memberText}>
-          <AppText variant="label" numberOfLines={1}>{name}{isMe ? ' (You)' : ''}</AppText>
-          <AppText variant="caption" tone="secondary">
+          <AppText variant="selectionTitle" numberOfLines={1}>{name}{isMe ? ' (You)' : ''}</AppText>
+          <AppText variant="body" tone="secondary">
             {member.status === 'invited' ? 'Invitation pending' : isCreator ? 'Group creator' : 'Member'}
           </AppText>
         </View>
@@ -165,9 +261,25 @@ export default function GroupDmDetailsScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right', 'bottom']}
+    <SafeAreaView edges={['left', 'right']}
       style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScreenHeader showBackButton centerTitle="Group Details" />
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[
+          styles.stickyHeader,
+          { height: insets.top + SCREEN_HEADER_HEIGHT + 16 },
+          headerStyle,
+        ]}>
+        <ScreenHeader
+          showBackButton
+          rightIconName={group ? 'ellipsis-horizontal' : undefined}
+          onRightPress={() => setSheet({ type: 'options' })}
+          rightAccessibilityLabel="Group options"
+          overlay
+          featheredBackdrop
+          androidStatusBarGlass
+        />
+      </Reanimated.View>
       {loading && !group ? (
         <View style={styles.state}><ActivityIndicator color={colors.tertiaryText} /></View>
       ) : error || !group ? (
@@ -180,10 +292,22 @@ export default function GroupDmDetailsScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}>
-          <View style={[styles.summary, { backgroundColor: colors.surface }]}>
-            <Ionicons name="people-circle-outline" size={56} color={colors.accent} />
+        <Reanimated.ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onScroll={onHeaderScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: insets.top + SCREEN_HEADER_HEIGHT,
+              paddingBottom: insets.bottom + 30,
+            },
+          ]}>
+          <PageHeader title="Group Details" />
+          <View style={styles.content}>
+            <View style={[styles.summary, { backgroundColor: colors.surface }]}>
+            <GroupAvatar />
             <AppText variant="selectionTitle" style={styles.centerText}>{group.name}</AppText>
             <AppText variant="body" tone="secondary">
               {accepted.length} joined · {invited.length} invited
@@ -224,8 +348,8 @@ export default function GroupDmDetailsScreen() {
                           opacity: invitingId ? 0.5 : 1 }]}>
                         <UserAvatar displayName={name} avatarUrl={person.avatarUrl} size={44} />
                         <View style={styles.memberText}>
-                          <AppText variant="label" numberOfLines={1}>{name}</AppText>
-                          <AppText variant="caption" tone="secondary" numberOfLines={1}>
+                          <AppText variant="selectionTitle" numberOfLines={1}>{name}</AppText>
+                          <AppText variant="body" tone="secondary" numberOfLines={1}>
                             @{person.username}
                           </AppText>
                         </View>
@@ -254,23 +378,34 @@ export default function GroupDmDetailsScreen() {
             {refreshing ? <ActivityIndicator color={colors.accent} /> :
               <AppText variant="action">Refresh group details</AppText>}
           </Pressable>
-        </ScrollView>
+          </View>
+        </Reanimated.ScrollView>
       )}
-      <ActionSheet visible={sheet !== null}
-        title={sheet?.type === 'invite' ? 'Invite to group?' : sheet?.type === 'feedback' ? sheet.title : undefined}
-        message={sheet?.type === 'invite'
-          ? `Send ${sheet.person.displayName || sheet.person.username} an invitation to join ${group?.name || 'this group'}?`
-          : sheet?.type === 'feedback' ? sheet.message : undefined}
-        actions={sheetActions} onClose={closeSheet} dismissDisabled={invitingId !== null} />
+      <ActionSheet
+        visible={sheet !== null}
+        title={sheetTitle}
+        message={sheetMessage}
+        actions={sheetActions}
+        onClose={closeSheet}
+        dismissDisabled={invitingId !== null || managingGroup}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  stickyHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
+  scrollContent: { flexGrow: 1 },
   state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
   centerText: { textAlign: 'center' },
-  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30, gap: 28 },
+  content: { paddingHorizontal: 20, gap: 28 },
   summary: { alignItems: 'center', borderRadius: 18, paddingVertical: 22, paddingHorizontal: 16, gap: 8 },
   section: { gap: 10 },
   memberRow: { minHeight: 65, flexDirection: 'row', alignItems: 'center', gap: 12,

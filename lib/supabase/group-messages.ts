@@ -25,6 +25,7 @@ export type GroupMessage = {
   body: string;
   shared_collection_id: string | null;
   created_at: string;
+  deleted_at: string | null;
 };
 
 export type GroupReadState = {
@@ -77,6 +78,31 @@ export async function leaveGroup(groupId: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function deleteGroup(groupId: string): Promise<void> {
+  if (!groupId.trim()) throw new Error('Group unavailable.');
+  const { error } = await supabase.rpc('dm_group_delete', {
+    p_group_id: groupId.trim(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function getGroupIneligibleInviteeIds(
+  groupId: string
+): Promise<string[]> {
+  if (!groupId.trim()) throw new Error('Group unavailable.');
+
+  const { data, error } = await supabase.rpc(
+    'dm_group_ineligible_invitees',
+    { p_group_id: groupId.trim() }
+  );
+
+  if (error) throw new Error(error.message);
+
+  return Array.isArray(data)
+    ? data.filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
 export async function listMyGroupMemberships(userId: string): Promise<GroupMember[]> {
   if (!userId.trim()) return [];
   const { data, error } = await supabase
@@ -127,13 +153,28 @@ export async function listGroupMessages(groupId: string, limit = 50): Promise<Gr
   const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
   const { data, error } = await supabase
     .from('dm_group_messages')
-    .select('id,group_id,sender_id,body,shared_collection_id,created_at')
+    .select('id,group_id,sender_id,body,shared_collection_id,created_at,deleted_at')
     .eq('group_id', groupId.trim())
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(safeLimit);
   if (error) throw new Error(`Unable to load group messages: ${error.message}`);
   return ((data ?? []) as GroupMessage[]).reverse();
+}
+
+export async function deleteGroupMessage(
+  messageId: string
+): Promise<void> {
+  if (!messageId.trim()) {
+    throw new Error('Message unavailable.');
+  }
+
+  const { error } = await supabase.rpc(
+    'dm_group_delete_message',
+    { p_message_id: messageId.trim() }
+  );
+
+  if (error) throw new Error(error.message);
 }
 
 export async function sendGroupMessage(groupId: string, body: string): Promise<string> {
