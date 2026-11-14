@@ -1,3 +1,5 @@
+import DmMessageBubble from '@/components/dm-message-bubble';
+import DmMessageComposer from '@/components/dm-message-composer';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
 import ScreenHeader from '@/components/screen-header';
@@ -20,7 +22,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, AppState, FlatList, KeyboardAvoidingView,
-  Pressable, RefreshControl, Share, StyleSheet, TextInput, View,
+  Pressable, RefreshControl, Share, StyleSheet, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -450,7 +452,10 @@ export default function GroupDmConversationScreen() {
                 const own = item.sender_id === userId;
                 return (
                   <View style={[styles.messageRow, own && styles.ownMessageRow]}>
-                    <Pressable accessibilityRole="button"
+                    <DmMessageBubble
+                      own={own}
+                      deleted={!!item.deleted_at}
+                      accessibilityRole="button"
                       accessibilityLabel={item.deleted_at ? 'Message deleted' : item.shared_collection_id && sharedPreviews[item.shared_collection_id]
                         ? `Open shared Top 3: ${sharedPreviews[item.shared_collection_id].title}`
                         : `${senderNames[item.sender_id] || 'Member'} message options`}
@@ -473,11 +478,7 @@ export default function GroupDmConversationScreen() {
                         }
                       }}
                       disabled={!!item.deleted_at}
-                      style={[styles.bubble, {
-                        backgroundColor: item.deleted_at
-                          ? colors.surface
-                          : own ? colors.accent : colors.surface,
-                      }]}>
+                    >
                       {!own ? (
                         <AppText variant="caption" tone="secondary" style={styles.senderName}>
                           {senderNames[item.sender_id] || 'Group member'}
@@ -507,7 +508,7 @@ export default function GroupDmConversationScreen() {
                       ) : (
                         <AppText variant="body" tone={own ? 'onPrimary' : 'primary'}>{item.body}</AppText>
                       )}
-                    </Pressable>
+                    </DmMessageBubble>
                   </View>
                 );
               }}
@@ -519,18 +520,15 @@ export default function GroupDmConversationScreen() {
                 </View>
               }
             />
-            <View style={[styles.composer, { borderTopColor: colors.border }]}>
-              <TextInput value={draft} onChangeText={setDraft} multiline maxLength={2000}
-                editable={!sending} placeholder="Message" placeholderTextColor={colors.tertiaryText}
-                accessibilityLabel="Group message text"
-                style={[styles.input, { color: colors.text, backgroundColor: colors.surface }]} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Send group message"
-                disabled={!canSend} onPress={() => { void send(); }} style={styles.sendButton}>
-                {sending ? <ActivityIndicator size="small" color={colors.accent} /> : (
-                  <Ionicons name="send" size={22} color={canSend ? colors.accent : colors.tertiaryText} />
-                )}
-              </Pressable>
-            </View>
+            <DmMessageComposer
+              value={draft}
+              onChangeText={setDraft}
+              onSend={() => void send()}
+              sending={sending}
+              canSend={canSend}
+              inputAccessibilityLabel="Group message text"
+              sendAccessibilityLabel="Send group message"
+            />
           </>
         )}
       </KeyboardAvoidingView>
@@ -552,11 +550,7 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 16, paddingVertical: 20, flexGrow: 1, gap: 12 },
   messageRow: { flexDirection: 'row', justifyContent: 'flex-start' },
   ownMessageRow: { justifyContent: 'flex-end' },
-  bubble: { maxWidth: '83%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 16, gap: 5 },
   senderName: { fontWeight: '600' },
   sharedCollection: { gap: 7 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
-  composer: { flexDirection: 'row', gap: 10, alignItems: 'flex-end', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, minHeight: 42, maxHeight: 120, borderRadius: 15, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, fontSize: 16 },
-  sendButton: { minHeight: 42, minWidth: 40, alignItems: 'center', justifyContent: 'center' },
 });

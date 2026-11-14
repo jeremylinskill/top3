@@ -1,3 +1,5 @@
+import DmMessageBubble from '@/components/dm-message-bubble';
+import DmMessageComposer from '@/components/dm-message-composer';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
 import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
@@ -31,13 +33,11 @@ import {
   ActivityIndicator,
   AppState,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Pressable,
   RefreshControl,
   Share,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -568,7 +568,10 @@ export default function DmConversationScreen() {
                 const own = item.sender_id === userId;
                 return (
                   <View style={[styles.bubbleRow, own && styles.ownBubbleRow]}>
-                    <Pressable
+                    <DmMessageBubble
+                      own={own}
+                      deleted={!!item.deleted_at}
+                      focused={item.id === focusedId}
                       onPress={() => {
                         if (!item.deleted_at && item.shared_collection_id && sharedPreviews[item.shared_collection_id]) {
                           router.push({
@@ -596,22 +599,7 @@ export default function DmConversationScreen() {
                           setSafetySheet({ type: 'message-actions', message: item });
                         }
                       }}
-                      style={[
-                        styles.bubble,
-                        own ? styles.ownBubble : styles.incomingBubble,
-                        { backgroundColor: item.deleted_at ? colors.surface : own ? colors.accent : colors.surface },
-                        item.id === focusedId ? { borderWidth: 2, borderColor: colors.text } : null,
-                      ]}>
-                      <Image
-
-                        source={require('../../assets/dm-bubble-tail.png')}
-                        resizeMode="stretch"
-                        style={[
-                          styles.bubbleTail,
-                          own ? styles.ownBubbleTail : styles.incomingBubbleTail,
-                          { tintColor: item.deleted_at ? colors.surface : own ? colors.accent : colors.surface },
-                        ]}
-                      />
+                    >
                       {item.deleted_at ? (
                         <AppText
                           variant="body"
@@ -639,7 +627,7 @@ export default function DmConversationScreen() {
                           {item.body}
                         </AppText>
                       )}
-                    </Pressable>
+                    </DmMessageBubble>
                   </View>
                 );
               }}
@@ -651,36 +639,13 @@ export default function DmConversationScreen() {
                 </View>
               }
             />
-            <View style={[styles.composer, { borderTopColor: colors.surface }]}>
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Message"
-                placeholderTextColor={colors.tertiaryText}
-                multiline
-                maxLength={2000}
-                editable={!sending}
-                accessibilityLabel="Message text"
-                style={[styles.input, { color: colors.text, backgroundColor: colors.surface }]}
-              />
-              <Pressable
-                onPress={() => void send()}
-                disabled={!canSend}
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-                style={styles.sendButton}>
-                {sending ? (
-                  <ActivityIndicator color="#151515" size="small" />
-                ) : (
-                  <Ionicons
-                    name="send"
-                    size={22}
-                    color={canSend ? '#151515' : '#858585'}
-                    style={styles.sendIcon}
-                  />
-                )}
-              </Pressable>
-            </View>
+            <DmMessageComposer
+              value={draft}
+              onChangeText={setDraft}
+              onSend={() => void send()}
+              sending={sending}
+              canSend={canSend}
+            />
           </>
         )}
       </KeyboardAvoidingView>
@@ -710,22 +675,6 @@ const styles = StyleSheet.create({
   messagesContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, flexGrow: 1 },
   bubbleRow: { width: '100%', flexDirection: 'row', justifyContent: 'flex-start', marginBottom: 10 },
   ownBubbleRow: { justifyContent: 'flex-end' },
-  bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, overflow: 'visible' },
-  // The tail joins the lower edge instead of protruding from the side.
-  // Keep that corner square under the tail so both shapes meet seamlessly.
-  incomingBubble: { borderBottomLeftRadius: 0 },
-  ownBubble: { borderBottomRightRadius: 0 },
-  // A small anti-aliased transparent curve; tintColor follows the bubble theme.
-  // This is narrower than the previous quarter-round shape and has no flat foot.
-  bubbleTail: { position: 'absolute', bottom: 0, width: 18, height: 28 },
-  incomingBubbleTail: { left: -14 },
-  ownBubbleTail: { right: -14, transform: [{ scaleX: -1 }] },
   emptyMessages: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   sharedCollection: { gap: 7, minWidth: 150 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingTop: 9, paddingBottom: 8, gap: 10 },
-  input: { flex: 1, minHeight: 42, maxHeight: 112, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, fontSize: 16, lineHeight: 22, textAlignVertical: 'center' },
-  sendButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  // The Ionicons paper-plane glyph is visually weighted to the upper-left.
-  // A 1pt nudge centres it optically without changing the hit target.
-  sendIcon: { transform: [{ translateX: 1 }, { translateY: 1 }] },
 });
