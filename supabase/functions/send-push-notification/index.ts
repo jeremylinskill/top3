@@ -1,6 +1,7 @@
 // Setup type definitions for built-in Supabase Runtime APIs
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
+import { getMessageReactionCopy } from "../_shared/message-reaction-notification-copy.ts";
 import { getFulfilledTop3RequestMessage } from '../_shared/top3-request-fulfilled-copy.ts';
 import {
   getTop3RequestNotificationTitle,
@@ -20,7 +21,8 @@ type NotificationType =
   | "follow_request_accepted"
   | "announcement"
   | "top3_request"
-  | "top3_request_fulfilled";
+  | "top3_request_fulfilled"
+  | "message_reaction";
 
 type NotificationRow = {
   id: string;
@@ -30,6 +32,11 @@ type NotificationRow = {
   collection_id: string | null;
   comment_id: string | null;
   top3_request_id?: string | null;
+  dm_reaction_id?: string | null;
+  reaction_message_id?: string | null;
+  reaction_conversation_id?: string | null;
+  reaction_is_group?: boolean | null;
+  reaction_emoji?: string | null;
   is_read: boolean;
   created_at: string;
 };
@@ -95,6 +102,12 @@ function getPushCopy({
       collectionTitle
     );
 
+  if (notification.type === "message_reaction") {
+    return {
+      title,
+      body: `${actorName} ${getMessageReactionCopy(notification.reaction_emoji)}`,
+    };
+  }
   if (notification.type === "top3_request") {
     return { title, body: getTop3RequestPushBody(actorName, requestTitle) };
   }
@@ -526,7 +539,7 @@ export default {
         });
       }
 
-      const notification =
+      let notification =
         payload.record;
 
       // Campaign announcements are sent by the broadcast worker.
@@ -545,6 +558,97 @@ export default {
           skipped: true,
           reason: "Social notification missing actor.",
         });
+      }
+
+      if (notification.type === "message_reaction") {
+        // Always resolve persisted server-owned data: the webhook payload may
+        // be stale after a reaction change/removal. Never trust identifiers
+        // supplied in the HTTP body to address another user's conversation.
+        const { data: saved, error: savedError } = await ctx.supabaseAdmin
+          .from('notifications')
+          .select('id,recipient_user_id,actor_user_id,type,dm_reaction_id,reaction_message_id,reaction_conversation_id,reaction_is_group,reaction_emoji')
+          .eq('id', notification.id)
+          .eq('type', 'message_reaction')
+          .eq('recipient_user_id', notification.recipient_user_id)
+          .maybeSingle();
+        if (savedError) return Response.json({ error: 'Reaction notification lookup failed.' }, { status: 500 });
+        if (!saved || !saved.actor_user_id || !saved.dm_reaction_id ||
+            !saved.reaction_message_id || !saved.reaction_conversation_id ||
+            typeof saved.reaction_is_group !== 'boolean' || !saved.reaction_emoji ||
+            saved.actor_user_id === saved.recipient_user_id) {
+          return Response.json({ skipped: true, reason: 'Reaction notification unavailable.' });
+        }
+        const { data: preference, error: prefError } = await ctx.supabaseAdmin
+          .from('dm_reaction_push_preferences')
+          .select('enabled')
+          .eq('user_id', saved.recipient_user_id)
+          .maybeSingle();
+        if (prefError) return Response.json({ error: 'Reaction preference lookup failed.' }, { status: 500 });
+        if (preference?.enabled === false) {
+          return Response.json({ skipped: true, reason: 'Reaction pushes disabled.' });
+        }
+        const { data: reaction, error: reactionError } = await ctx.supabaseAdmin
+          .from('dm_message_reactions')
+          .select('id,user_id,emoji,dm_message_id,group_message_id')
+          .eq('id', saved.dm_reaction_id)
+          .maybeSingle();
+        if (reactionError) return Response.json({ error: 'Reaction lookup failed.' }, { status: 500 });
+        if (!reaction || reaction.user_id !== saved.actor_user_id ||
+            reaction.emoji !== saved.reaction_emoji ||
+            (saved.reaction_is_group ? reaction.group_message_id : reaction.dm_message_id) !== saved.reaction_message_id) {
+          return Response.json({ skipped: true, reason: 'Reaction changed or removed.' });
+        }
+        const table = saved.reaction_is_group ? 'dm_group_messages' : 'dm_messages';
+        const { data: message, error: messageError } = await ctx.supabaseAdmin
+          .from(table)
+          .select(saved.reaction_is_group
+            ? 'id,group_id,sender_id,created_at,removed_at,deleted_at'
+            : 'id,conversation_id,sender_id,created_at,removed_at,deleted_at')
+          .eq('id', saved.reaction_message_id)
+          .maybeSingle();
+        if (messageError) return Response.json({ error: 'Reacted message lookup failed.' }, { status: 500 });
+        if (!message || message.sender_id !== saved.recipient_user_id ||
+            message.deleted_at || message.removed_at ||
+            (saved.reaction_is_group ? message.group_id : message.conversation_id) !== saved.reaction_conversation_id) {
+          return Response.json({ skipped: true, reason: 'Message unavailable.' });
+        }
+        if (saved.reaction_is_group) {
+          const { data: members, error: membersError } = await ctx.supabaseAdmin
+            .from('dm_group_members')
+            .select('user_id,status,joined_at')
+            .eq('group_id', saved.reaction_conversation_id)
+            .in('user_id', [saved.recipient_user_id, saved.actor_user_id]);
+          if (membersError) return Response.json({ error: 'Group membership lookup failed.' }, { status: 500 });
+          if ([saved.recipient_user_id, saved.actor_user_id].some(id =>
+              !(members ?? []).some(m => m.user_id === id && m.status === 'accepted' &&
+                !!m.joined_at && new Date(m.joined_at).getTime() <= new Date(message.created_at).getTime()))) {
+            return Response.json({ skipped: true, reason: 'Group participant unavailable.' });
+          }
+        } else {
+          const { data: conversation, error: conversationError } = await ctx.supabaseAdmin
+            .from('dm_conversations')
+            .select('user_low_id,user_high_id')
+            .eq('id', saved.reaction_conversation_id)
+            .maybeSingle();
+          if (conversationError) return Response.json({ error: 'Conversation lookup failed.' }, { status: 500 });
+          if (!conversation || ![conversation.user_low_id,conversation.user_high_id].includes(saved.recipient_user_id) ||
+              ![conversation.user_low_id,conversation.user_high_id].includes(saved.actor_user_id)) {
+            return Response.json({ skipped: true, reason: 'Conversation unavailable.' });
+          }
+        }
+        const { data: blocks, error: blocksError } = await ctx.supabaseAdmin
+          .from('blocks')
+          .select('blocker_id,blocked_user_id')
+          .in('blocker_id', [saved.recipient_user_id, saved.actor_user_id])
+          .in('blocked_user_id', [saved.recipient_user_id, saved.actor_user_id]);
+        if (blocksError) return Response.json({ error: 'Block lookup failed.' }, { status: 500 });
+        if ((blocks ?? []).some(b =>
+          (b.blocker_id === saved.recipient_user_id && b.blocked_user_id === saved.actor_user_id) ||
+          (b.blocker_id === saved.actor_user_id && b.blocked_user_id === saved.recipient_user_id))) {
+          return Response.json({ skipped: true, reason: 'Participants blocked.' });
+        }
+        // Push content and navigation are generated only from verified rows.
+        notification = { ...notification, ...saved };
       }
 
       const {
@@ -772,6 +876,13 @@ export default {
               commentId:
                 notification.comment_id,
               top3RequestId,
+              ...(notification.type === 'message_reaction' ? {
+                recipientUserId: notification.recipient_user_id,
+                messageId: notification.reaction_message_id,
+                ...(notification.reaction_is_group
+                  ? { groupId: notification.reaction_conversation_id }
+                  : { conversationId: notification.reaction_conversation_id }),
+              } : {}),
             },
           })
         );

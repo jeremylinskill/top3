@@ -47,7 +47,8 @@ export type NotificationType =
   | 'follow_request_accepted'
   | 'announcement'
   | 'top3_request'
-  | 'top3_request_fulfilled';
+  | 'top3_request_fulfilled'
+  | 'message_reaction';
 
 export type Notification = {
   id: string;
@@ -58,6 +59,10 @@ export type Notification = {
   collectionId?: string;
   commentId?: string;
   top3RequestId?: string;
+  reactionMessageId?: string;
+  reactionConversationId?: string;
+  reactionIsGroup?: boolean;
+  reactionEmoji?: string;
   top3Request?: Top3RequestNotificationDetails;
   isRead: boolean;
   createdAt: string;
@@ -71,6 +76,10 @@ type NotificationRow = {
   collection_id: string | null;
   comment_id: string | null;
   top3_request_id: string | null;
+  reaction_message_id: string | null;
+  reaction_conversation_id: string | null;
+  reaction_is_group: boolean | null;
+  reaction_emoji: string | null;
   is_read: boolean;
   created_at: string;
 };
@@ -89,6 +98,10 @@ function mapNotificationRow(
     commentId:
       row.comment_id ?? undefined,
     top3RequestId: row.top3_request_id ?? undefined,
+    reactionMessageId: row.reaction_message_id ?? undefined,
+    reactionConversationId: row.reaction_conversation_id ?? undefined,
+    reactionIsGroup: row.reaction_is_group ?? undefined,
+    reactionEmoji: row.reaction_emoji ?? undefined,
     isRead: row.is_read,
     createdAt: row.created_at,
   };
@@ -112,6 +125,10 @@ export async function getNotifications(
         collection_id,
         comment_id,
         top3_request_id,
+        reaction_message_id,
+        reaction_conversation_id,
+        reaction_is_group,
+        reaction_emoji,
         is_read,
         created_at
       `

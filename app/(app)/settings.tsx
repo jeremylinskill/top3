@@ -14,6 +14,7 @@ import {
   registerForPushNotifications,
 } from '@/lib/notifications';
 import { deleteAccount } from '@/lib/supabase/account';
+import { getReactionPushEnabled, setReactionPushEnabled } from '@/lib/supabase/reaction-notification-preferences';
 import {
   deletePushToken,
   isPushTokenRegistered,
@@ -96,6 +97,43 @@ export default function SettingsScreen() {
   // Separate refs from render state: block duplicate writes synchronously
   // and ignore status reads started before a user presses the switch.
   const pushOperationRef = useRef(false);
+  const reactionPushOperationRef = useRef(false);
+  const reactionPushReadRef = useRef(0);
+  const [reactionPushEnabled, setReactionPushEnabledState] = useState(true);
+  const [reactionPushUpdating, setReactionPushUpdating] = useState(false);
+
+  const refreshReactionPushState = useCallback(async () => {
+    const version = ++reactionPushReadRef.current;
+    if (!user?.id || reactionPushOperationRef.current) return;
+    try {
+      const enabled = await getReactionPushEnabled(user.id);
+      if (version === reactionPushReadRef.current &&
+          !reactionPushOperationRef.current) setReactionPushEnabledState(enabled);
+    } catch (error) {
+      if (__DEV__) console.warn('Unable to load reaction push preference:', error);
+    }
+  }, [user?.id]);
+
+  useEffect(() => { void refreshReactionPushState(); }, [refreshReactionPushState]);
+
+  async function handleReactionPushToggle(enabled: boolean) {
+    if (!user?.id || reactionPushOperationRef.current) return;
+    const previous = reactionPushEnabled;
+    reactionPushOperationRef.current = true;
+    reactionPushReadRef.current += 1;
+    setReactionPushEnabledState(enabled);
+    setReactionPushUpdating(true);
+    try {
+      await setReactionPushEnabled(user.id, enabled);
+    } catch {
+      setReactionPushEnabledState(previous);
+      setErrorSheet({ title: 'Unable to Update Notifications',
+        message: 'Your reaction notification preference could not be saved.' });
+    } finally {
+      reactionPushOperationRef.current = false;
+      setReactionPushUpdating(false);
+    }
+  }
   const pushRefreshVersionRef = useRef(0);
 
   const refreshPushState =
@@ -799,7 +837,7 @@ export default function SettingsScreen() {
                   tone="tertiary"
                   emphasis="regular"
                   style={styles.rowSubtitle}>
-                  Likes, comments, and new followers
+                  Likes, comments, messages, and more
                 </AppText>
               </View>
 
@@ -823,6 +861,30 @@ export default function SettingsScreen() {
                   }
                   accessibilityLabel="Push notifications"
                   accessibilityHint="Turns Top 3 push notifications on or off"
+                />
+              </View>
+            </View>
+
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+
+            <View style={styles.row}>
+              <View style={[styles.rowDetails, { marginLeft: 42 + SPACING.md }]}>
+                <AppText variant="body">Message reaction pushes</AppText>
+                <AppText variant="label" tone="tertiary" emphasis="regular" style={styles.rowSubtitle}>
+                  Get a push when someone reacts to your message
+                </AppText>
+              </View>
+              <View style={styles.notificationControl}
+                pointerEvents={reactionPushUpdating ? 'none' : 'auto'}>
+                <Switch value={reactionPushEnabled}
+                  onValueChange={(enabled) => { void handleReactionPushToggle(enabled); }}
+                  trackColor={{ false: colors.disabledBackground, true: colors.accent }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor={colors.disabledBackground}
+                  accessibilityLabel="Message reaction push notifications"
+                  accessibilityHint="Turn reaction push notifications on or off; in-app notifications remain enabled"
                 />
               </View>
             </View>

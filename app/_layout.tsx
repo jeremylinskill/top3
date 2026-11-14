@@ -67,9 +67,13 @@ Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     const data = notification.request.content.data;
     const type = getStringValue(data.type);
-    const conversationId = type === 'direct_message'
+    const isReaction = type === 'message_reaction';
+    const conversationType = isReaction
+      ? (getStringValue(data.groupId) ? 'group_message' : 'direct_message')
+      : type;
+    const conversationId = conversationType === 'direct_message'
       ? getStringValue(data.conversationId)
-      : type === 'group_message'
+      : conversationType === 'group_message'
         ? getStringValue(data.groupId)
         : null;
     const recipientUserId = getStringValue(data.recipientUserId);
@@ -77,7 +81,7 @@ Notifications.setNotificationHandler({
     const isOpenConversationMessage =
       AppState.currentState === 'active' &&
       open !== null &&
-      type === open.type &&
+      conversationType === open.type &&
       conversationId === open.id &&
       recipientUserId === open.recipientUserId;
 
@@ -86,7 +90,7 @@ Notifications.setNotificationHandler({
       // message on screen or in Notification Centre for the open chat.
       shouldShowBanner: !isOpenConversationMessage,
       shouldShowList: !isOpenConversationMessage,
-      shouldPlaySound: true,
+      shouldPlaySound: !(isReaction && isOpenConversationMessage),
       shouldSetBadge: false,
     };
   },
@@ -102,6 +106,7 @@ type NotificationRouteData = {
   requestId?: unknown;
   conversationId?: unknown;
   groupId?: unknown;
+  messageId?: unknown;
   recipientUserId?: unknown;
 };
 
@@ -172,6 +177,22 @@ function routeFromNotificationData(
 
   const actorUserId =
     getStringValue(data.actorUserId);
+
+  if (type === 'message_reaction') {
+    const recipientUserId = getStringValue(data.recipientUserId);
+    const messageId = getStringValue(data.messageId);
+    const conversationId = getStringValue(data.conversationId);
+    const groupId = getStringValue(data.groupId);
+    if (!recipientUserId || recipientUserId !== currentUserId || !messageId) return;
+    if (groupId && GROUP_DM_ENABLED) {
+      router.navigate({ pathname: '/dm-group-conversation',
+        params: { groupId, focusMessageId: messageId } });
+    } else if (conversationId && DM_NAV_ENABLED) {
+      router.navigate({ pathname: '/dm-conversation',
+        params: { conversationId, focusMessageId: messageId } });
+    }
+    return;
+  }
 
   if (type === 'direct_message') {
     const conversationId = getStringValue(data.conversationId);
@@ -438,7 +459,8 @@ function NotificationResponseController() {
 
     const { data } = pendingSocialNotification;
 
-    if (getStringValue(data.type) === 'direct_message') {
+    if (getStringValue(data.type) === 'direct_message' ||
+        getStringValue(data.type) === 'message_reaction') {
       // Notification responses can arrive before auth finishes restoring the
       // signed-in user and before the protected app stack is mounted.
       // Do not discard this response until both are ready.
@@ -459,7 +481,8 @@ function NotificationResponseController() {
     }
 
     const notificationType = getStringValue(data.type);
-    if (notificationType === 'group_message' || notificationType === 'group_invitation') {
+    if (notificationType === 'group_message' || notificationType === 'group_invitation' ||
+        (notificationType === 'message_reaction' && getStringValue(data.groupId))) {
       if (!GROUP_DM_ENABLED) {
         setPendingSocialNotification(null);
         return;

@@ -1,4 +1,5 @@
 import ActionSheet from '@/components/action-sheet';
+import { getMessageReactionCopy } from '@/supabase/functions/_shared/message-reaction-notification-copy';
 import AppText from '@/components/app-text';
 import IconButton from '@/components/icon-button';
 import PageHeader from '@/components/page-header';
@@ -105,6 +106,9 @@ function getNotificationMessage(
 
     case 'comment_like':
       return 'liked your comment.';
+
+    case 'message_reaction':
+      return getMessageReactionCopy(notification.reactionEmoji);
 
     case 'follow':
       return 'started following you.';
@@ -477,6 +481,28 @@ export default function NotificationsScreen() {
     notification: EnrichedNotification
   ) {
     try {
+      if (notification.type === 'message_reaction') {
+        const conversationId = notification.reactionConversationId;
+        const messageId = notification.reactionMessageId;
+        if (!conversationId || !messageId || notification.reactionIsGroup == null) {
+          setNotificationError({
+            title: 'Message unavailable',
+            message: 'This message is no longer available.',
+          });
+          return;
+        }
+        if (!notification.isRead) await markNotificationRead(notification.id);
+        if (notification.reactionIsGroup) {
+          router.push({ pathname: '/dm-group-conversation', params: {
+            groupId: conversationId, focusMessageId: messageId,
+          } });
+        } else {
+          router.push({ pathname: '/dm-conversation', params: {
+            conversationId, focusMessageId: messageId,
+          } });
+        }
+        return;
+      }
       if (notification.type === 'top3_request') {
         // The notification identifies the precise request, even if others are pending.
         const requestId = notification.top3RequestId;
@@ -1152,6 +1178,8 @@ export default function NotificationsScreen() {
                             ) : notification.type ===
                               'comment_like' ? (
                               'liked your comment.'
+                            ) : notification.type === 'message_reaction' ? (
+                              getMessageReactionCopy(notification.reactionEmoji)
                             ) : notification.type === 'top3_request' ? (
                               isFulfilledRequest ? (
                                 <>

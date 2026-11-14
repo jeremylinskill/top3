@@ -13,6 +13,7 @@ import { useAppColors } from '@/hooks/use-app-colors';
 import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { useAuth } from '@/hooks/use-auth';
 import { GROUP_DM_ENABLED } from '@/lib/dm-availability';
+import { supabase } from '@/lib/supabase';
 import {
   getDmSharedCollectionPreviews, type DmSharedCollectionPreview,
 } from '@/lib/supabase/direct-messages';
@@ -60,8 +61,12 @@ export default function GroupDmConversationScreen() {
     useHomeStickyHeader(ignoreScroll, ignoreScrolled);
   const { user } = useAuth();
   const { blockUser } = useBlock();
-  const { groupId } = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const { groupId, focusMessageId } = useLocalSearchParams<{
+    groupId?: string | string[];
+    focusMessageId?: string | string[];
+  }>();
   const id = GROUP_DM_ENABLED && typeof groupId === 'string' ? groupId : '';
+  const focusedId = typeof focusMessageId === 'string' ? focusMessageId : '';
   const userId = user?.id ?? '';
   const [name, setName] = useState('');
   const [memberSummary, setMemberSummary] = useState('');
@@ -103,7 +108,20 @@ export default function GroupDmConversationScreen() {
       if (!group || !members.some((m) => m.user_id === userId && m.status === 'accepted')) {
         throw new Error('Group unavailable.');
       }
-      const page = await listGroupMessages(id, 50);
+      const page = focusedId
+        ? await (async () => {
+            const { data, error: pageError } = await supabase.rpc(
+              'dm_group_messages_from', {
+                p_group_id: id, p_message_id: focusedId, p_limit: 50,
+              }
+            );
+            if (pageError) throw pageError;
+            if (!Array.isArray(data) || !data.length) {
+              throw new Error('This message is no longer available.');
+            }
+            return data as GroupMessage[];
+          })()
+        : await listGroupMessages(id, 50);
       // The caller's published-collection RLS controls which forwarded Top 3s
       // can still be previewed. Never reveal titles for revoked/private lists.
       let previews: Record<string, DmSharedCollectionPreview> = {};
@@ -159,7 +177,7 @@ export default function GroupDmConversationScreen() {
         setLoading(false); setRefreshing(false);
       }
     }
-  }, [id, userId]);
+  }, [id, userId, focusedId]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -220,7 +238,8 @@ export default function GroupDmConversationScreen() {
       await sendGroupMessage(id, body);
       setDraft('');
       await refresh(false, true);
-      listRef.current?.scrollToEnd({ animated: true });
+      if (focusedId) router.setParams({ focusMessageId: '' });
+      else listRef.current?.scrollToEnd({ animated: true });
     } catch (cause) {
       setSheet({ type: 'feedback', title: 'Unable to send message',
         message: cause instanceof Error ? cause.message : 'Please try again.' });
@@ -502,6 +521,7 @@ export default function GroupDmConversationScreen() {
               onScroll={onHeaderScroll}
               scrollEventThrottle={16}
               ListHeaderComponent={
+                <>
                 <Pressable accessibilityRole="button"
                   accessibilityLabel={`View details and members of ${name}`}
                   onPress={() => router.push({ pathname: '/dm-group-details', params: { groupId: id } })}
@@ -516,6 +536,15 @@ export default function GroupDmConversationScreen() {
                   </View>
                   <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
                 </Pressable>
+                {focusedId ? (
+                  <Pressable accessibilityRole="button"
+                    accessibilityLabel="Jump to latest messages"
+                    onPress={() => router.setParams({ focusMessageId: '' })}
+                    style={{ alignSelf: 'center', padding: 12 }}>
+                    <AppText variant="action">Jump to latest</AppText>
+                  </Pressable>
+                ) : null}
+                </>
               }
               ref={listRef}
               data={messages}
@@ -526,7 +555,9 @@ export default function GroupDmConversationScreen() {
                 { paddingTop: insets.top + SCREEN_HEADER_HEIGHT },
               ]}
               keyboardShouldPersistTaps="handled"
-              onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+              onContentSizeChange={() => {
+                if (!focusedId) listRef.current?.scrollToEnd({ animated: false });
+              }}
               refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={() => {
                   void refresh(true)
@@ -543,6 +574,7 @@ export default function GroupDmConversationScreen() {
                     <DmMessageBubble
                       own={own}
                       deleted={!!item.deleted_at}
+                      focused={item.id === focusedId}
                       accessibilityRole="button"
                       accessibilityLabel={item.deleted_at ? 'Message deleted' : item.shared_collection_id && sharedPreviews[item.shared_collection_id]
                         ? `Open shared Top 3: ${sharedPreviews[item.shared_collection_id].title}`
