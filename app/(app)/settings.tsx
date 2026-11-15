@@ -865,13 +865,9 @@ export default function SettingsScreen() {
               </View>
             </View>
 
-            <View
-              style={[styles.divider, { backgroundColor: colors.border }]}
-            />
-
             <View style={styles.row}>
               <View style={[styles.rowDetails, { marginLeft: 42 + SPACING.md }]}>
-                <AppText variant="body">Message reaction pushes</AppText>
+                <AppText variant="body">Message reactions</AppText>
                 <AppText variant="label" tone="tertiary" emphasis="regular" style={styles.rowSubtitle}>
                   Get a push when someone reacts to your message
                 </AppText>
