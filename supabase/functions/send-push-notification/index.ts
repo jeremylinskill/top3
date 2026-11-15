@@ -581,15 +581,6 @@ export default {
             saved.actor_user_id === saved.recipient_user_id) {
           return Response.json({ skipped: true, reason: 'Reaction notification unavailable.' });
         }
-        const { data: preference, error: prefError } = await ctx.supabaseAdmin
-          .from('dm_reaction_push_preferences')
-          .select('enabled')
-          .eq('user_id', saved.recipient_user_id)
-          .maybeSingle();
-        if (prefError) return Response.json({ error: 'Reaction preference lookup failed.' }, { status: 500 });
-        if (preference?.enabled === false) {
-          return Response.json({ skipped: true, reason: 'Reaction pushes disabled.' });
-        }
         const { data: reaction, error: reactionError } = await ctx.supabaseAdmin
           .from('dm_message_reactions')
           .select('id,user_id,emoji,dm_message_id,group_message_id')
