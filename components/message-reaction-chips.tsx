@@ -96,6 +96,11 @@ const styles = StyleSheet.create({
   },
   emoji: {
     fontSize: 15,
+    lineHeight: 24,
+    minWidth: 22,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   count: {
     fontSize: 12,
