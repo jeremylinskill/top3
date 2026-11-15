@@ -206,14 +206,17 @@ export default {
 
       // Group Direct Messaging uses the existing trusted webhook, but never
       // sends message text, group names, rosters or collection metadata to Expo.
-      // These events are only permitted from the DEVELOPMENT Supabase project.
+      // Allow these events only from the known Development or Production projects.
       if (
         payload.type === "INSERT" &&
         payload.schema === "public" &&
         (payload.table === "dm_group_messages" || payload.table === "dm_group_members")
       ) {
         const projectUrl = Deno.env.get("SUPABASE_URL")?.replace(/\/+$/, "");
-        if (projectUrl !== "https://kkltzygebomopysklaqq.supabase.co") {
+        if (
+          projectUrl !== "https://kkltzygebomopysklaqq.supabase.co" &&
+          projectUrl !== "https://nxtowcheatxouypzqkzc.supabase.co"
+        ) {
           return Response.json({ skipped: true, reason: "Group push not enabled for this project." });
         }
 

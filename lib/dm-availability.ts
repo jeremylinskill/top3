@@ -22,6 +22,6 @@ const productionOptInEnabled =
 export const DM_NAV_ENABLED =
   localDevelopmentEnabled || productionOptInEnabled;
 
-// Group DMs are still in Development. Never expose group tables/RPCs to a
-// Production-backed app simply because one-to-one DM has been enabled.
-export const GROUP_DM_ENABLED = localDevelopmentEnabled;
+// Group messaging is already live in Production. Use the same explicit
+// project-matched release gate as one-to-one messaging.
+export const GROUP_DM_ENABLED = DM_NAV_ENABLED;
