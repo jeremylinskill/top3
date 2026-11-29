@@ -46,7 +46,8 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 
 type DraggableRow = {
   key: string;
-  item: Top3Item;
+  item: Top3Item | null;
+  originalIndex: number;
 };
 
 
@@ -264,7 +265,6 @@ export default function CollectionScreen() {
 
   const selectedItemCount = selectedItems.length;
   const hasDraggableItemsForHeaderReset = selectedItemCount > 0;
-  const emptySlotCount = 3 - selectedItemCount;
 
   // Moving between empty and draggable layouts, or opening another list,
   // should never inherit a header position from the previous layout/list.
@@ -466,10 +466,13 @@ export default function CollectionScreen() {
   );
 
 
+  // Keep all three actual positions, including gaps. Filtering out nulls
+  // here would display a choice saved at #2 as #1 and misroute item actions.
   const draggableRows: DraggableRow[] =
-    selectedItems.map((item, index) => ({
-      key: `${item.id}-${index}`,
+    activeCollection.items.map((item, index) => ({
+      key: item ? `item-${item.id}` : `empty-${index}`,
       item,
+      originalIndex: index,
     }));
 
 
@@ -826,8 +829,26 @@ function openSearch(rank: number) {
     isActive,
     getIndex,
   }: RenderItemParams<DraggableRow>) {
-    const index = getIndex() ?? 0;
+    const index = getIndex() ?? row.originalIndex;
     const rank = index + 1;
+    const item = row.item;
+
+    if (!item) {
+      return (
+        <View style={[
+          styles.row,
+          activeIndex !== null && activeIndex !== index && styles.fadedRow,
+        ]}>
+          <RankedItemCard
+            rank={rank}
+            item={null}
+            placeholder={`Choose your #${rank}`}
+            category={category}
+            onPress={() => openSearch(rank)}
+          />
+        </View>
+      );
+    }
 
 
     const shouldFade =
@@ -848,13 +869,13 @@ function openSearch(rank: number) {
           ]}>
           <RankedItemCard
             rank={rank}
-            item={row.item}
+            item={item}
             placeholder={`Choose your #${rank}`}
             category={category}
             onPress={() =>
               openItemActions(
                 rank,
-                row.item.title
+                item.title
               )
             }
           />
@@ -906,10 +927,9 @@ function openSearch(rank: number) {
     return (
       <View>
         {Array.from(
-          { length: emptySlotCount },
+          { length: 3 },
           (_, index) => {
-            const rank =
-              selectedItemCount + index + 1;
+            const rank = index + 1;
 
 
             return (
@@ -937,18 +957,12 @@ function openSearch(rank: number) {
   function saveReorderedItems(
     data: DraggableRow[]
   ) {
-    const reorderedItems = data.map(
-      (row) => row.item
-    );
-
-
-    const nextItems = [
-      ...reorderedItems,
-      ...Array(emptySlotCount).fill(null),
-    ] as [
-      Top3Item | null,
-      Top3Item | null,
-      Top3Item | null,
+    // DraggableFlatList now contains all three positions, including blanks.
+    // Save their actual order instead of moving empty slots to the end.
+    const nextItems: [Top3Item | null, Top3Item | null, Top3Item | null] = [
+      data[0]?.item ?? null,
+      data[1]?.item ?? null,
+      data[2]?.item ?? null,
     ];
 
 
@@ -1009,9 +1023,6 @@ function openSearch(rank: number) {
                   subtitle={subtitle ?? undefined}
                 />
               </View>
-            }
-            ListFooterComponent={
-              renderEmptySlots
             }
             scrollEnabled={true}
             onScrollOffsetChange={handleDraggableScroll}
