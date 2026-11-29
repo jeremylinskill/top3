@@ -1,4 +1,5 @@
 import AppText from '@/components/app-text';
+import CategoryFilter, { type CategoryFilterOption } from '@/components/category-filter';
 import FollowButton from '@/components/follow-button';
 import PrimaryButton from '@/components/primary-button';
 import TasteMatchBadge from '@/components/taste-match-badge';
@@ -21,6 +22,10 @@ import {
 type ProfileScreenContentProps = {
   user: UserProfile;
   publishedPosts: Post[];
+  filteredPublishedPosts: Post[];
+  availableCategories: CategoryFilterOption[];
+  selectedCategory: string;
+  onSelectCategory: (category: string) => void;
   visiblePostCount?: number;
   isCurrentUser: boolean;
 
@@ -65,6 +70,10 @@ type ProfileScreenContentProps = {
 export default function ProfileScreenContent({
   user,
   publishedPosts,
+  filteredPublishedPosts,
+  availableCategories,
+  selectedCategory,
+  onSelectCategory,
   visiblePostCount = Number.POSITIVE_INFINITY,
   isCurrentUser,
 
@@ -345,6 +354,15 @@ export default function ProfileScreenContent({
       ) : null}
 
       <View style={styles.section}>
+        {canViewPosts && !isLoadingPosts && !hasPostsLoadError && availableCategories.length > 0 ? (
+          <CategoryFilter
+            key={user.id}
+            categories={availableCategories}
+            selectedCategory={selectedCategory}
+            onSelectCategory={onSelectCategory}
+            style={styles.categoryFilterSpacing}
+          />
+        ) : null}
         {isLoadingPosts ? (
           <View style={styles.loadingState}>
             <AppText
@@ -422,7 +440,7 @@ export default function ProfileScreenContent({
           </View>
         ) : (
           <View style={styles.postList}>
-            {publishedPosts.slice(0, visiblePostCount).map((post) => (
+            {filteredPublishedPosts.slice(0, visiblePostCount).map((post) => (
               <Top3Card
                 key={post.id}
                 post={post}
@@ -497,7 +515,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.xl,
-    paddingVertical: 16,
+    paddingVertical: 8,
     overflow: 'hidden',
   },
 
@@ -579,6 +597,10 @@ const styles = StyleSheet.create({
 
   section: {
     marginTop: SPACING.lg,
+  },
+
+  categoryFilterSpacing: {
+    marginBottom: SPACING.lg,
   },
 
   postList: {

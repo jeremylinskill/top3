@@ -1,14 +1,13 @@
 /** Local-only Home banner preview; never persisted or sent to Supabase. */
 import type { HomeCampaignBanner } from '@/lib/supabase/home-campaign-banner';
 
-const DEVELOPMENT_REF = 'kkltzygebomopysklaqq';
 const PREVIEW_DURATION_MS = 30 * 60 * 1000;
 
 export function canPreviewHomeCampaignBanner(): boolean {
   const url = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '')
     .trim()
     .replace(/\/+$/, '');
-  return url === `https://${DEVELOPMENT_REF}.supabase.co`;
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url);
 }
 
 type PreviewStore = { ownerId: string; banner: HomeCampaignBanner };
@@ -20,7 +19,7 @@ export function setHomeBannerPreview(
 ): void {
   if (!canPreviewHomeCampaignBanner() || !ownerId.trim() ||
       !data.title.trim() || !data.message.trim()) {
-    throw new Error('Banner preview is available only to a signed-in Development administrator with complete copy.');
+    throw new Error('Banner preview requires a supported environment, a signed-in user, and complete copy.');
   }
   currentPreview = {
     ownerId,

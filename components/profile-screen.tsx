@@ -4,6 +4,7 @@ import ActionSheet, {
 import AppText from '@/components/app-text';
 import CommentsSheet from '@/components/comments-sheet';
 import ProfileScreenContent from '@/components/profile-screen-content';
+import { getPublishedCategoryOptions, matchesPublishedCategory } from '@/components/category-filter';
 import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import {
   FLOATING_TAB_BAR_BOTTOM_SPACING,
@@ -205,6 +206,10 @@ export default function ProfileScreen({
 
   // Rendering only nearby cards avoids mounting a large profile at once.
   const [visiblePostCount, setVisiblePostCount] = useState(PROFILE_CARD_BATCH_SIZE);
+  const [profileCategorySelection, setProfileCategorySelection] = useState<{
+    userId: string | undefined;
+    category: string;
+  }>({ userId: undefined, category: 'all' });
   const profileScrollMetricsRef = useRef({
     offsetY: 0,
     viewportHeight: 0,
@@ -319,6 +324,7 @@ export default function ProfileScreen({
   // A different profile starts with a fresh first batch.
   useEffect(() => {
     setVisiblePostCount(PROFILE_CARD_BATCH_SIZE);
+    setProfileCategorySelection({ userId: viewedUserId, category: 'all' });
     profileScrollMetricsRef.current.offsetY = 0;
     profileScrollMetricsRef.current.contentHeight = 0;
   }, [viewedUserId]);
@@ -602,10 +608,42 @@ export default function ProfileScreen({
       );
   }, [allPosts, viewedUserId]);
 
+  const availableProfileCategories = useMemo(
+    () => getPublishedCategoryOptions(publishedPosts),
+    [publishedPosts]
+  );
+  const requestedProfileCategory = profileCategorySelection.userId === viewedUserId
+    ? profileCategorySelection.category
+    : 'all';
+  const selectedProfileCategory = availableProfileCategories.some(
+    (category) => category.id === requestedProfileCategory
+  ) ? requestedProfileCategory : 'all';
+
+  const selectProfileCategory = useCallback((category: string) => {
+    if (category === selectedProfileCategory) return;
+    setProfileCategorySelection({ userId: viewedUserId, category });
+    setVisiblePostCount(PROFILE_CARD_BATCH_SIZE);
+  }, [selectedProfileCategory, viewedUserId]);
+
+  // Return to All if a refresh or deletion removes the selected category.
+  useEffect(() => {
+    if (!isLoadingPosts && !hasPostsLoadError && requestedProfileCategory !== 'all' && selectedProfileCategory === 'all') {
+      setProfileCategorySelection({ userId: viewedUserId, category: 'all' });
+      setVisiblePostCount(PROFILE_CARD_BATCH_SIZE);
+    }
+  }, [hasPostsLoadError, isLoadingPosts, requestedProfileCategory, selectedProfileCategory, viewedUserId]);
+
+  const filteredPublishedPosts = useMemo(
+    () => selectedProfileCategory === 'all'
+      ? publishedPosts
+      : publishedPosts.filter((post) => matchesPublishedCategory(post, selectedProfileCategory)),
+    [publishedPosts, selectedProfileCategory]
+  );
+
   // Leave the existing Reanimated header handler untouched. These callbacks
   // run only when dragging ends or the available scroll height changes.
   const maybeRevealMoreProfileCards = useCallback(() => {
-    if (isLoadingPosts || publishedPosts.length <= PROFILE_CARD_BATCH_SIZE) {
+    if (isLoadingPosts || filteredPublishedPosts.length <= PROFILE_CARD_BATCH_SIZE) {
       return;
     }
 
@@ -622,11 +660,11 @@ export default function ProfileScreen({
     }
 
     setVisiblePostCount((current) =>
-      current >= publishedPosts.length
+      current >= filteredPublishedPosts.length
         ? current
-        : Math.min(publishedPosts.length, current + PROFILE_CARD_BATCH_SIZE)
+        : Math.min(filteredPublishedPosts.length, current + PROFILE_CARD_BATCH_SIZE)
     );
-  }, [isLoadingPosts, publishedPosts.length]);
+  }, [isLoadingPosts, filteredPublishedPosts.length]);
 
   const handleProfileBatchScrollEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -1669,6 +1707,10 @@ export default function ProfileScreen({
         <ProfileScreenContent
           user={viewedUser}
           publishedPosts={publishedPosts}
+          filteredPublishedPosts={filteredPublishedPosts}
+          availableCategories={availableProfileCategories}
+          selectedCategory={selectedProfileCategory}
+          onSelectCategory={selectProfileCategory}
           visiblePostCount={visiblePostCount}
           isCurrentUser={isCurrentUser}
           followerCount={

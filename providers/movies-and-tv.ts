@@ -1050,6 +1050,66 @@ export async function searchMovies(
     .slice(0, 10)
     .map(movieToTop3Item);
 }
+/** Cache TMDB keyword eligibility between successive keystroke searches. */
+const movieKeywordEligibilityCache = new Map<string, { allowed: boolean; expiresAt: number }>();
+const MOVIE_KEYWORD_CACHE_MS = 15 * 60 * 1000;
+
+async function movieHasKeyword(movieId: number, keywordId: number, signal?: AbortSignal): Promise<boolean> {
+  const cacheKey = `${movieId}:${keywordId}`;
+  const cached = movieKeywordEligibilityCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.allowed;
+  const response = await fetch(
+    `${API_BASE_URL}/movie/${movieId}/keywords?${new URLSearchParams({ api_key: getApiKey() })}`,
+    { signal }
+  );
+  if (!response.ok) throw new Error(`TMDB movie keyword verification failed: ${response.status}`);
+  const data = await response.json() as { keywords?: { id: number }[] };
+  const allowed = (data.keywords ?? []).some((keyword) => keyword.id === keywordId);
+  movieKeywordEligibilityCache.set(cacheKey, {
+    allowed, expiresAt: Date.now() + MOVIE_KEYWORD_CACHE_MS,
+  });
+  return allowed;
+}
+
+/** Only return TMDB title matches verified to carry the required theme keyword. */
+export async function searchMoviesByKeyword(
+  query: string,
+  keywordId: number,
+  signal?: AbortSignal
+): Promise<Top3Item[]> {
+  const trimmed = query.trim();
+  if (!trimmed || !Number.isSafeInteger(keywordId) || keywordId <= 0) return [];
+  const matches: TMDBMovie[] = [];
+  const seen = new Set<number>();
+  for (let page = 1; page <= 3 && matches.length < 10; page += 1) {
+    const params = new URLSearchParams({
+      api_key: getApiKey(), query: trimmed, language: 'en-US',
+      include_adult: 'false', page: String(page),
+    });
+    const response = await fetch(`${API_BASE_URL}/search/movie?${params.toString()}`, { signal });
+    if (!response.ok) throw new Error(`TMDB keyword-restricted search failed: ${response.status}`);
+    const data = await response.json() as TMDBSearchResponse<TMDBMovie>;
+    const movies = (data.results ?? []).filter((movie) =>
+      Number.isSafeInteger(movie.id) && movie.id > 0 && movie.adult !== true &&
+      !seen.has(movie.id)
+    );
+    movies.forEach((movie) => seen.add(movie.id));
+    // Bound concurrent keyword detail checks to avoid bursting the TMDB API.
+    for (let offset = 0; offset < movies.length && matches.length < 10; offset += 5) {
+      const batch = movies.slice(offset, offset + 5);
+      const verified = await Promise.all(batch.map(async (movie) => ({
+        movie, allowed: await movieHasKeyword(movie.id, keywordId, signal),
+      })));
+      verified.forEach(({ movie, allowed }) => {
+        if (allowed && matches.length < 10) matches.push(movie);
+      });
+    }
+    if (!(data.results ?? []).length ||
+        (typeof data.total_pages === 'number' && page >= data.total_pages)) break;
+  }
+  return matches.map(movieToTop3Item);
+}
+
 /**
  * Search within one actor's TMDB movie CAST credits. Never broaden a
  * zero-match search to the unrestricted movie catalogue (crew-only credits
@@ -1252,6 +1312,7 @@ async function getKeywordThemeMovieSuggestions(
   signal?: AbortSignal
 ): Promise<Top3Item[]> {
   const rules = source.keywordRules ?? [];
+  const requiredKeywordId = source.requiredKeywordId;
   const excluded = new Set(source.excludedMovieIds ?? []);
   const now = new Date().toISOString().slice(0, 10);
   const minimumVotes = source.minimumVotes ?? 100;
@@ -1274,7 +1335,9 @@ async function getKeywordThemeMovieSuggestions(
         language: 'en-US',
         sort_by: 'vote_count.desc',
         'vote_count.gte': String(Math.max(20, minimumVotes)),
-        with_keywords: String(rule.id),
+        // TMDB comma-separated keywords are AND; every lane must contain the required tag.
+        with_keywords: requiredKeywordId && requiredKeywordId !== rule.id
+          ? `${requiredKeywordId},${rule.id}` : String(rule.id),
         page: String(page + 1),
       });
       return { rule, url: `${API_BASE_URL}/discover/movie?${params}` };
@@ -1325,6 +1388,11 @@ async function getKeywordThemeMovieSuggestions(
     }
     return (await response.json()) as TMDBMovie;
   }));
+  // Pinned movies bypass vote thresholds, but never the mandatory keyword.
+  const verifiedPins = requiredKeywordId
+    ? await Promise.all(resolvedPins.map(async (movie) =>
+      movie && await movieHasKeyword(movie.id, requiredKeywordId, signal) ? movie : null))
+    : resolvedPins;
   const ranked = Array.from(candidates.values())
     .filter(({ movie }) => eligible(movie))
     .sort((first, second) => {
@@ -1352,7 +1420,7 @@ async function getKeywordThemeMovieSuggestions(
     output.push(movie);
     seen.add(movie.id);
   };
-  resolvedPins.forEach((movie) => { if (movie) add(movie); });
+  verifiedPins.forEach((movie) => { if (movie) add(movie); });
   ranked.forEach(add);
   return output.map(movieToTop3Item);
 }

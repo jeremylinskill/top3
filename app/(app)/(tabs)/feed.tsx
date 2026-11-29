@@ -3,7 +3,7 @@ import ActionSheet, {
 } from '@/components/action-sheet';
 import AppText from '@/components/app-text';
 import { TEXT_STYLES } from '@/constants/typography';
-import { TOP3_CATEGORIES } from '@/constants/top3-categories';
+import CategoryFilter, { getPublishedCategoryOptions, matchesPublishedCategory } from '@/components/category-filter';
 import { LinearGradient } from 'expo-linear-gradient';
 import CommentsSheet from '@/components/comments-sheet';
 import PrimaryButton from '@/components/primary-button';
@@ -67,7 +67,6 @@ import {
   Image,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -621,26 +620,7 @@ export default function FeedScreen() {
   // viewer's Home feed (after blocked-user filtering). No extra query and
   // no empty-category filters. Display present categories alphabetically.
   const availableHomeCategories = useMemo(() => {
-    const published = new Set<string>();
-    for (const { post } of personalizedFeed) {
-      const category = post.collection.category?.trim();
-      if (category) published.add(category);
-    }
-    const known = TOP3_CATEGORIES
-      .filter(category => published.has(category.id))
-      .map(category => ({ id: category.id, label: category.name }));
-    const knownIds = new Set<string>(known.map(category => category.id));
-    // Show future published category IDs even if not yet in local constants.
-    const additional = [...published]
-      .filter(id => !knownIds.has(id))
-      .sort()
-      .map(id => ({
-        id,
-        label: id.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()),
-      }));
-    return [...known, ...additional].sort((a, b) =>
-      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
-    );
+    return getPublishedCategoryOptions(personalizedFeed.map(({ post }) => post));
   }, [personalizedFeed]);
 
   // If a category loses its final visible post (e.g. after a block or
@@ -656,7 +636,7 @@ export default function FeedScreen() {
     selectedHomeCategory === 'all'
       ? personalizedFeed
       : personalizedFeed.filter(({ post }) =>
-          post.collection.category === selectedHomeCategory
+          matchesPublishedCategory(post, selectedHomeCategory)
         ),
     [personalizedFeed, selectedHomeCategory]
   );
@@ -1648,39 +1628,12 @@ export default function FeedScreen() {
   const homeFeedHeader = (
     <View>
       {availableHomeCategories.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.categoryFilterScroll}
-          contentContainerStyle={styles.categoryFilterContent}>
-          {[{ id: 'all', label: 'All' }, ...availableHomeCategories].map(category => {
-            const selected = selectedHomeCategory === category.id;
-            return (
-              <Pressable
-                key={category.id}
-                accessibilityRole="button"
-                accessibilityLabel={category.id === 'all'
-                  ? 'Show all Top 3 lists'
-                  : `Show ${category.label} Top 3 lists`}
-                accessibilityState={{ selected }}
-                onPress={() => setSelectedHomeCategory(category.id)}
-                hitSlop={{ top: 3, bottom: 3 }}
-                style={[
-                  styles.categoryPill,
-                  {
-                    backgroundColor: selected ? colors.primary : colors.surface,
-                  },
-                ]}>
-                <AppText
-                  variant="label"
-                  tone={selected ? 'onPrimary' : 'primary'}
-                  emphasis="semibold">
-                  {category.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <CategoryFilter
+          categories={availableHomeCategories}
+          selectedCategory={selectedHomeCategory}
+          onSelectCategory={setSelectedHomeCategory}
+          style={styles.categoryFilterSpacing}
+        />
       ) : null}
       {selectedHomeCategory === 'all' ? featuredBanner : null}
     </View>
@@ -1840,20 +1793,8 @@ const styles = StyleSheet.create({
   feedItem: {
     marginBottom: 16,
   },
-  categoryFilterScroll: {
-    marginHorizontal: -20,
+  categoryFilterSpacing: {
     marginBottom: 16,
-  },
-  categoryFilterContent: {
-    paddingHorizontal: 20,
-    gap: SPACING.sm,
-  },
-  categoryPill: {
-    minHeight: 38,
-    paddingHorizontal: 16,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   homeBanner: {
     width: '100%',

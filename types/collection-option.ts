@@ -15,6 +15,8 @@ export type TmdbDiscoverProviderConfig = {
   featuredMovieIds?: number[];
   /** Weighted TMDB keyword IDs, configured per theme. */
   keywordRules?: { id: number; weight: number }[];
+  /** Optional mandatory TMDB keyword for all search matches and suggestions. */
+  requiredKeywordId?: number;
   pinnedMovieIds?: number[];
   excludedMovieIds?: number[];
   minimumVotes?: number;

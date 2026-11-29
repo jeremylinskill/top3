@@ -1558,7 +1558,7 @@ export default function NotificationComposerScreen() {
                       </AppText>
                     </Pressable>
                     <AppText variant="label" tone="tertiary">
-                      Development preview only. No notification is sent, and no campaign is scheduled or published.
+                      Private preview on this device only. No notification is sent, and no campaign is scheduled or published.
                     </AppText>
                   </>
                 ) : null}

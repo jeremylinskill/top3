@@ -18,6 +18,7 @@ import {
   getThemeMovieSuggestions,
   searchMovies,
   searchMoviesByActor,
+  searchMoviesByKeyword,
   searchMoviesByReleasePeriod,
   searchTvShows,
 } from './movies-and-tv';
@@ -178,6 +179,10 @@ function getTmdbDiscoverProviderConfig(
           ).slice(0, 8),
         }
       : {}),
+    ...(typeof config.requiredKeywordId === 'number' &&
+        Number.isSafeInteger(config.requiredKeywordId) && config.requiredKeywordId > 0
+      ? { requiredKeywordId: config.requiredKeywordId }
+      : {}),
     ...(Array.isArray(config.pinnedMovieIds)
       ? { pinnedMovieIds: config.pinnedMovieIds.filter(
           (id): id is number => Number.isInteger(id) && id > 0
@@ -230,6 +235,11 @@ export function getSearchProvider(
   // suggestions. Other Movie Themes keep their existing search behaviour.
   if (categoryId === 'movies' && collectionOption?.kind === 'theme') {
     const config = getTmdbDiscoverProviderConfig(collectionOption);
+    const requiredKeywordId = config?.requiredKeywordId;
+    if (requiredKeywordId) {
+      return (query, _topic, signal) =>
+        searchMoviesByKeyword(query, requiredKeywordId, signal);
+    }
     if (config?.withPeople && !config.withCompanies &&
         !config.keywordRules?.length) {
       return (query, _topic, signal) =>
