@@ -5,7 +5,8 @@ import {
   type SharePublishedCollectionInput,
 } from '@/lib/share';
 import { router, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 /**
  * Standard Top 3 share-choice UI. Each screen mounts the returned sheet;
@@ -14,6 +15,17 @@ import { useCallback, useState } from 'react';
 export function usePublishedCollectionShare() {
   const [pendingShare, setPendingShare] =
     useState<SharePublishedCollectionInput | null>(null);
+
+  const externalShareRef =
+    useRef<SharePublishedCollectionInput | null>(null);
+
+  const handleDismiss = () => {
+    const target = externalShareRef.current;
+    externalShareRef.current = null;
+    if (target) {
+      void sharePublishedCollectionOutside(target);
+    }
+  };
 
   const sharePublishedCollection = useCallback(
     async (input: SharePublishedCollectionInput): Promise<void> => {
@@ -34,6 +46,7 @@ export function usePublishedCollectionShare() {
       title="Share Top 3"
       message={pendingShare?.title}
       onClose={closeShareSheet}
+      onDismiss={handleDismiss}
       actions={[
         {
           label: 'Send in Top 3',
@@ -54,9 +67,14 @@ export function usePublishedCollectionShare() {
           label: 'Share outside Top 3',
           onPress: () => {
             const target = pendingShare;
+            if (target && Platform.OS === 'ios') {
+              externalShareRef.current = target;
+            }
             closeShareSheet();
-            if (target) {
-              void sharePublishedCollectionOutside(target);
+            if (target && Platform.OS !== 'ios') {
+              setTimeout(() => {
+                void sharePublishedCollectionOutside(target);
+              }, 500);
             }
           },
         },
