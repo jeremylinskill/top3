@@ -38,6 +38,7 @@ type ActionSheetProps = {
   message?: string;
   actions: ActionSheetAction[];
   onClose: () => void;
+  onDismiss?: () => void;
   // Optional custom content lets forms reuse this same sheet surface.
   children?: ReactNode;
   keyboardAvoiding?: boolean;
@@ -50,6 +51,7 @@ export default function ActionSheet({
   message,
   actions,
   onClose,
+  onDismiss,
   children,
   keyboardAvoiding = false,
   dismissDisabled = false,
@@ -127,6 +129,7 @@ export default function ActionSheet({
       visible={visible}
       transparent
       animationType="fade"
+      onDismiss={onDismiss}
       presentationStyle="overFullScreen"
       onRequestClose={() => {
         if (!dismissDisabled) onClose();

@@ -62,7 +62,6 @@ export async function sharePublishedCollectionOutside({
     const result = await Share.share({
       title,
       message: `${title}\n${url}`,
-      url,
     });
     if (result.action === Share.sharedAction) {
       trackAnalyticsEvent('collection_shared', { source });
@@ -91,7 +90,6 @@ export async function shareOverallCollection({
     const result = await Share.share({
       title,
       message: `${title}\n${url}`,
-      url,
     });
 
     if (result.action === Share.sharedAction) {
