@@ -2,7 +2,7 @@
 
 Effective Date: August 25, 2026
 
-Last Updated: December 5, 2026
+Last Updated: December 13, 2026
 
 Top 3 is a social discovery app that lets people create and share ranked Top 3 lists, discover people with similar tastes, and interact with other members of the Top 3 community.
 

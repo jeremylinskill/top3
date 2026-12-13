@@ -154,7 +154,7 @@ export default function PrivacyPolicyScreen() {
             Effective Date: August 25, 2026
           </AppText>
           <AppText variant="legalMeta">
-            Last Updated: October 19, 2026
+            Last Updated: December 13, 2026
           </AppText>
         </View>
 
