@@ -1,5 +1,16 @@
 # Top 3 — Release Checklist
 
+## Current Production release procedure
+
+Effective December 12, 2026, follow the
+[Production Release Procedure](PRODUCTION_RELEASE_PROCEDURE.md)
+for all application releases and native builds.
+
+The November 1 release status and feature tracking below
+are preserved as historical records, not current
+Production deployment instructions.
+
+
 Status: 1.1.2 submitted for store review; public release pending
 Last Updated: November 1, 2026
 Baseline Commit: `76d4836`

@@ -1,0 +1,74 @@
+name: Production Release Validation
+
+on:
+  pull_request:
+    branches:
+      - production
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Production checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out proposed release
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.5.0'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate TypeScript
+        run: npm run typecheck
+
+      - name: Validate release script syntax
+        run: |
+          bash -n scripts/production-preflight.sh
+          bash -n scripts/production-bundle-check.sh
+          bash -n scripts/production-deploy.sh
+          bash -n scripts/production-native-build.sh
+          node --check scripts/production-eas-check.cjs
+          node --check scripts/production-environment-check.cjs
+
+      - name: Test wrong-branch rejection
+        shell: bash
+        run: |
+          expect_rejection() {
+            local output
+
+            if output=$("$@" 2>&1); then
+              echo "$output"
+              echo "ERROR: Unexpected validation success."
+              exit 1
+            fi
+
+            echo "$output"
+
+            if ! grep -Fq \
+              "Production releases must originate from the production branch." \
+              <<< "$output"; then
+              echo "ERROR: Incorrect rejection reason."
+              exit 1
+            fi
+
+            echo "PASS: Wrong branch correctly rejected."
+          }
+
+          expect_rejection bash scripts/production-deploy.sh \
+            ci-baseline ci-group 1.2.0 "CI validation" --validate
+
+          expect_rejection bash scripts/production-native-build.sh \
+            ios ci-baseline ci-group 1.2.0 1.2.0 --validate
+
+          expect_rejection bash scripts/production-native-build.sh \
+            android ci-baseline ci-group 1.2.0 1.2.0 --validate

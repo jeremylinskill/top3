@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit",
     "build:ios": "eas build --platform ios --profile development",
     "build:ios:preview": "eas build --platform ios --profile preview",
-    "build:ios:production": "eas build --platform ios --profile production",
-    "reset-project": "node ./scripts/reset-project.js"
+    "build:ios:production": "bash scripts/production-native-build.sh ios",
+    "reset-project": "node ./scripts/reset-project.js",
+    "build:android:production": "bash scripts/production-native-build.sh android"
   },
   "dependencies": {
     "@amplitude/analytics-react-native": "^1.6.9",
