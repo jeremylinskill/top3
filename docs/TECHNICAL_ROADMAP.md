@@ -712,6 +712,11 @@ Server-side enforcement remains authoritative for supported prohibited free-form
 
 ## Sharing & Deep Links
 
+
+<!-- top3-release-2026-12-13 -->
+**Released December 13, 2026:** external HTTPS sharing, restricted anonymous RPC, authenticated ownership checks, dynamic JPEG with static fallback and Production origin guards. See [external sharing](EXTERNAL_SHARING.md) and [current state](../CURRENT_STATE.md) for implementation and remaining checks. Older link descriptions below are historical where they differ.
+<!-- /top3-release-2026-12-13 -->
+
 **Status**
 
 V1 foundation complete

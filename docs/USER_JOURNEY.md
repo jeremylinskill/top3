@@ -457,6 +457,11 @@ Participation should feel attached to real content and taste rather than generic
 
 # Stage 16 — Share
 
+
+<!-- top3-release-2026-12-13 -->
+**December 13 update:** share an eligible published public list through the native share sheet. A recipient can view the webpage without an account, then open the list in Top 3 or access download links. No-app fallback physical-device validation remains pending. See [external sharing](EXTERNAL_SHARING.md).
+<!-- /top3-release-2026-12-13 -->
+
 ## Goal
 
 Let users take meaningful Top3 content outside the app.

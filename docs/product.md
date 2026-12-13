@@ -530,6 +530,11 @@ Come back because there is something meaningful to discover:
 
 # Sharing
 
+
+<!-- top3-release-2026-12-13 -->
+**December 13 update:** external list sharing now supports a public webpage and personalized or named social preview for eligible public profiles, with a path back to Top 3. Private lists remain excluded. See [external sharing](EXTERNAL_SHARING.md).
+<!-- /top3-release-2026-12-13 -->
+
 Top3 content should be worth sending to another person.
 
 A strong List creates the impulse:

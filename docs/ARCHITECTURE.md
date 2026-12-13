@@ -1,5 +1,11 @@
 # Top3 Architecture
 
+<!-- top3-release-2026-12-13 -->
+## December 13 release architecture update
+
+See [external sharing](EXTERNAL_SHARING.md) for the released app/Worker/RPC architecture and [Production procedure](PRODUCTION_RELEASE_PROCEDURE.md) for environment and branch controls. Both direct and group messaging are enabled in Production; older group-messaging design-only wording below is historical. Unreleased Games puzzles/challenges are not part of Production.
+<!-- /top3-release-2026-12-13 -->
+
 Document Version: 1.6
 Status: Active
 Owner: Jeremy Linskill
