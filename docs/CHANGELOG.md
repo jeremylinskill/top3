@@ -1,3 +1,26 @@
+<!-- top3-release-2026-12-13 -->
+## December 12–13, 2026 release history
+
+### December 13 — External list sharing
+
+- App runtime 1.2.0; Production Git commit `bfd033774ddd307ba15a14fe8d84017bc57f86cf`; annotated tag `production-2026-12-13`.
+- EAS Production channel/branch; update group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; iOS `01a27146-58dd-7f5c-94d5-b94e219c3940`; Android `01a27146-58dd-73db-9842-ba87d7d55414`.
+- Website commit `a746814`; website tag `production-2026-12-13`; Cloudflare Worker version `3da74680-778d-4cdd-a71a-722d92a0ef99`.
+- Supabase migration `20261213210000_add_public_shared_collection.sql` applied manually to Production and migration history repaired successfully with CLI 2.120.0.
+- GitHub Production PR #2 squash merged; required checks, source/environment/baseline validation and both mobile bundle exports passed. EAS publication and post-release baseline checks passed on both platforms.
+- Owner confirmed iPhone 15 end-to-end sharing, personalized/third-party previews, webpage and app opening, internal sharing and absence of the unreleased Games feature. Android update published; physical-device testing deferred.
+- Production SQL and HTTP checks passed for public, removed and unpublished lists. No private-profile Production sample was returned. Development private-profile checks previously passed.
+- Website privacy, support, terms, child safety and homepage returned HTTP 200. Updated privacy policy published December 13. No new native builds or store submissions.
+
+This is the deployed source baseline, not a claim of full cross-platform certification. See [External sharing](EXTERNAL_SHARING.md) and [Production release procedure](PRODUCTION_RELEASE_PROCEDURE.md).
+
+### December 12 — Production recovery and release controls
+
+An earlier sharing fix was published from source that inherited unfinished Games functionality. The corrective release was rebuilt from pre-Games checkpoint `71a3b97`, including the ranking fix `d324706` and sharing fix `4cf9317`. The recovery tag `production-2026-12-12` points to `4cf93171435ca5a42fab0dc5e1411768724b4784`; EAS group `0010d3d6-de7b-4dc2-94e4-7224a6250cd5`, runtime 1.2.0. iPhone verification passed; Android device verification was deferred. Retain the tag. PR #1 (`e4f9f7a`) introduced controlled release scripts and required GitHub validation. PR #2 released external sharing without the unfinished Games feature.
+
+Website rollback checkpoints: pre-sharing release `8d075f43-39f6-4710-9ef3-682eb96f87a1`; updated website with sharing disabled `ebe0e8c3-03b4-4179-9e70-8667eaa0eb0d`. These identify prior deployments, not authorization to roll back. A Worker-only rollback does not revoke direct anonymous database access.
+<!-- /top3-release-2026-12-13 -->
+
 CHANGELOG.md
 
 This document records significant milestones in the evolution of Top3.

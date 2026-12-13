@@ -1,5 +1,11 @@
 # Product Decisions
 
+<!-- top3-release-2026-12-13 -->
+## December 13 — External sharing and Production release isolation
+
+Decision: existing and new public published lists are automatically eligible for anonymous external viewing, including sharing another person’s public list; private profiles excluded. No per-list opt-in. Technical constraints and unresolved consent/licensing are in [EXTERNAL_SHARING.md](EXTERNAL_SHARING.md). Release decisions: protected Production branch, reviewed isolated changes, mandatory checks, explicit publishing approval and preserved deployment tags. See [Production procedure](PRODUCTION_RELEASE_PROCEDURE.md).
+<!-- /top3-release-2026-12-13 -->
+
 Document Version: 1.6
 Status: Active
 Owner: Jeremy Linskill

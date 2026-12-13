@@ -1,5 +1,24 @@
 # Top 3 — Production Release Procedure
 
+<!-- top3-release-2026-12-13 -->
+## Current operational checkpoint — December 13, 2026
+
+The protected branch rules, required GitHub Production checks, integrated validation and interactive publishing path were exercised successfully in PRs #1/#2 and the December 13 release. The earlier implementation-checkpoint language below is historical.
+
+Current deployed tag: `production-2026-12-13`; EAS group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; runtime `1.2.0`. Keep the December 12 tag intact. For the next approved release, re-read the live channel and confirm the actual baseline; do not assume this record stays current.
+
+```bash
+bash scripts/production-deploy.sh \
+  production-2026-12-13 \
+  4fe0504d-7107-48d2-94ab-e5dace542f5f \
+  1.2.0 \
+  "Approved release description" \
+  --validate
+```
+
+Only after scope, compatibility, cost and device-test limitations are reviewed, use the same arguments with `--publish`, and enter the exact reviewed commit hash when prompted. Native build and store submission are separate approvals. Do not execute the example from Development. For backend/website changes review [EXTERNAL_SHARING.md](EXTERNAL_SHARING.md) and [CHANGELOG.md](CHANGELOG.md). A rollback must be approved separately; recheck live state, restore the chosen EAS/Worker checkpoint as appropriate, and revoke anonymous RPC execution if disabling anonymous sharing. Existing cached third-party previews may persist. Revalidate after any rollback.
+<!-- /top3-release-2026-12-13 -->
+
 Established: December 12, 2026
 
 ## Mandatory release rules
@@ -168,6 +187,6 @@ The local safeguard scripts have been created and tested
 for wrong-branch rejection. Production environment,
 deployed baseline and mobile bundle checks have passed.
 
-GitHub Actions execution, mandatory status-check enforcement
-and complete integrated Production validation remain
-outstanding at this implementation checkpoint.
+Historical implementation checkpoint: these items were initially outstanding.
+As of December 13, GitHub checks, branch enforcement, integrated validation
+and controlled Production publication have been exercised successfully.

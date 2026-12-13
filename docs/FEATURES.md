@@ -1051,6 +1051,11 @@ Realtime synchronization keeps supported social activity current across connecte
 
 ## Sharing
 
+
+<!-- top3-release-2026-12-13 -->
+**Current behaviour (December 13, 2026):** eligible public published lists share as HTTPS webpages, with personalized or named previews and a mobile app-opening/download CTA. Private, removed and unpublished lists are excluded. Internal messaging and overall ranking sharing are distinct. See [external sharing](EXTERNAL_SHARING.md); earlier link behaviour below describes the prior implementation.
+<!-- /top3-release-2026-12-13 -->
+
 ### Published Lists
 
 Users can share published Lists from:

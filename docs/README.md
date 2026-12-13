@@ -1,5 +1,16 @@
 # Top3 Documentation
 
+<!-- top3-release-2026-12-13 -->
+## Current release documentation
+
+- [Current state and handoff](../CURRENT_STATE.md) — deployed baseline, Development state, remaining work.
+- [Production release procedure](PRODUCTION_RELEASE_PROCEDURE.md) — mandatory release controls.
+- [Changelog](CHANGELOG.md) — historical release and rollback records.
+- [External sharing](EXTERNAL_SHARING.md) — cross-system implementation and privacy.
+- [Release checklist](RELEASE_CHECKLIST.md) — current validation and historical checklists.
+- [Agent instructions](../AGENTS.md) — mandatory working rules.
+<!-- /top3-release-2026-12-13 -->
+
 This directory contains the product, design, architecture, planning, launch, legal, and historical documentation for Top3.
 
 For the current implementation checkpoint, start with the root-level:

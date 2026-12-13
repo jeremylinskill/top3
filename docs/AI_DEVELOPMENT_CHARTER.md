@@ -1,5 +1,11 @@
 # AI Development Charter
 
+<!-- top3-release-2026-12-13 -->
+## Production safety
+
+The mandatory release controls in [AGENTS.md](../AGENTS.md) and [Production release procedure](PRODUCTION_RELEASE_PROCEDURE.md) override any historical release advice. Use isolated scope, explicit approval and truthful test records. Do not modify unrelated local changes or spend paid credits without authorization.
+<!-- /top3-release-2026-12-13 -->
+
 **Project:** Top3  
 **Version:** 2.0 (Draft)  
 **Status:** Active  

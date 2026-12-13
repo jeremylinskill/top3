@@ -1,3 +1,29 @@
+<!-- top3-release-2026-12-13 -->
+## Current Production release — December 13, 2026
+
+- App runtime 1.2.0; Production Git commit `bfd033774ddd307ba15a14fe8d84017bc57f86cf`; annotated tag `production-2026-12-13`.
+- EAS Production channel/branch; update group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; iOS `01a27146-58dd-7f5c-94d5-b94e219c3940`; Android `01a27146-58dd-73db-9842-ba87d7d55414`.
+- Website commit `a746814`; website tag `production-2026-12-13`; Cloudflare Worker version `3da74680-778d-4cdd-a71a-722d92a0ef99`.
+- Supabase migration `20261213210000_add_public_shared_collection.sql` applied manually to Production and migration history repaired successfully with CLI 2.120.0.
+- GitHub Production PR #2 squash merged; required checks, source/environment/baseline validation and both mobile bundle exports passed. EAS publication and post-release baseline checks passed on both platforms.
+- Owner confirmed iPhone 15 end-to-end sharing, personalized/third-party previews, webpage and app opening, internal sharing and absence of the unreleased Games feature. Android update published; physical-device testing deferred.
+- Production SQL and HTTP checks passed for public, removed and unpublished lists. No private-profile Production sample was returned. Development private-profile checks previously passed.
+- Website privacy, support, terms, child safety and homepage returned HTTP 200. Updated privacy policy published December 13. No new native builds or store submissions.
+
+This is the deployed source baseline, not a claim of full cross-platform certification. See [External sharing](docs/EXTERNAL_SHARING.md) and [Production release procedure](docs/PRODUCTION_RELEASE_PROCEDURE.md).
+
+## Outstanding work / Development handoff — December 13, 2026
+
+- Android physical-device external sharing and corrective-release regression testing; no-app download fallback on a real device; Production private-profile rejection test. No private sample was found in the release check. Banned/deleted account restrictions are implemented and were tested in Development; recheck in Production with suitable controlled fixtures if needed.
+- Privacy-consent adequacy for automatic anonymous sharing of existing public lists and provider artwork / emoji licensing remain unconfirmed. The updated policy and settings are live; no existing-user announcement was sent and no new registration consent UI was added. No formal legal clearance is claimed.
+- Review dependency audit findings (previous npm audit reported 54 vulnerabilities, including high/critical findings); do not blindly force dependency upgrades. Public repository history/archive and credential exposure review also pending.
+- Integrate approved Production changes back into Development deliberately; reconcile `lib/share.ts` Development testing gate with Production gate, privacy dates and migration history. Do not blindly cherry-pick the Production-only flag over the Development test configuration. Bring in release safeguards separately and review conflicts.
+- Development was on `feature/group-direct-messaging` at `203a970`, three local commits ahead of its remote, with eight modified source files and two untracked files. The pending category-filter work, search/provider/profile changes, Apple Music Edge Function work and dystopian movie-theme SQL must remain untouched until independently reviewed.
+- Make the Cut and Ranking Challenge remain Development-only. Existing Video Games content-category support is distinct from these unfinished Games features. No Games feature rollout was approved in this release.
+- Website release is on `feature/public-list-sharing`, tagged `production-2026-12-13`; `main` integration is pending. Review differences and preserve the deployed checkpoint.
+- No additional deployment is needed for documentation. Do not infer that these documentation updates synchronize application code or resolve outstanding validation.
+<!-- /top3-release-2026-12-13 -->
+
 CURRENT_STATE.md
 
 Project: Top3
