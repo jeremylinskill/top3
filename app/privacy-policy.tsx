@@ -154,7 +154,7 @@ export default function PrivacyPolicyScreen() {
             Effective Date: August 25, 2026
           </AppText>
           <AppText variant="legalMeta">
-            Last Updated: October 19, 2026
+            Last Updated: December 13, 2026
           </AppText>
         </View>
 
@@ -607,6 +607,7 @@ export default function PrivacyPolicyScreen() {
               'Create and authenticate accounts.',
               'Maintain your account and profile.',
               'Allow you to create, edit, publish, and manage Top 3 lists.',
+              'Enable external sharing of eligible published public lists, verify list ownership when preparing sharing links, and generate associated webpages and personalized link previews.',
               'Provide search and content-discovery functionality.',
               'Retrieve content information, previews, and trailers.',
               'Operate following, likes, comments, notifications, and other social features.',
@@ -664,10 +665,66 @@ export default function PrivacyPolicyScreen() {
           </Paragraph>
 
           <Paragraph>
-            Published public lists may also be accessible to
-            people who receive a shared link without
-            requiring them to sign in, where Top 3 supports
-            signed-out viewing.
+            When external sharing is enabled, eligible published
+            lists associated with public accounts may be accessed
+            through shared links on the Top 3 website without
+            requiring a Top 3 account or sign-in.
+          </Paragraph>
+
+          <Paragraph>
+            This applies to eligible previously published lists as
+            well as newly published lists. You and other Top 3 users
+            may share links to your eligible public lists through
+            messaging services, social media, email, and other
+            external services.
+          </Paragraph>
+
+          <Paragraph>
+            Shared webpages may display your display name, username,
+            profile image, list title, category, ranked items, and
+            associated content information and artwork.
+          </Paragraph>
+
+          <Paragraph>
+            Automatically generated link previews may include your
+            display name or a portion of it, your list title,
+            category, ranked items, associated artwork, and Top 3
+            branding and promotional messaging.
+          </Paragraph>
+
+          <Paragraph>
+            Top 3 does not include your email address, private
+            messages, authentication credentials, or unpublished
+            lists in these public sharing features.
+          </Paragraph>
+
+          <Paragraph>
+            Lists associated with private accounts, unpublished
+            lists, removed lists, and lists belonging to banned or
+            deleted accounts are excluded from public sharing.
+          </Paragraph>
+
+          <Paragraph>
+            Making your account private, unpublishing or deleting a
+            list, or deleting your account prevents subsequent
+            access to the affected content through Top 3&apos;s
+            public sharing endpoints, subject to the limitations of
+            previously distributed or cached content.
+          </Paragraph>
+
+          <Paragraph>
+            Top 3 requests that search engines do not index or
+            archive individual shared-list webpages. However, these
+            requests do not make public content private or guarantee
+            that third parties will not discover, copy, store, or
+            redistribute it.
+          </Paragraph>
+
+          <Paragraph>
+            Blocking another user does not necessarily prevent that
+            person from viewing an otherwise eligible public list
+            through a signed-out webpage. Top 3 cannot reliably
+            identify anonymous visitors.
           </Paragraph>
 
           <Paragraph>
@@ -722,6 +779,15 @@ export default function PrivacyPolicyScreen() {
               authentication, database functionality, cloud
               storage, realtime functionality, and backend
               infrastructure.
+            </Paragraph>
+
+            <Paragraph>
+              Cloudflare is used for website hosting, content delivery, security,
+              public sharing infrastructure, and the generation of
+              social sharing images. Cloudflare may process
+              information necessary to provide these services,
+              including technical request information and public
+              list content used to generate sharing previews.
             </Paragraph>
 
             <Paragraph>
@@ -811,9 +877,19 @@ export default function PrivacyPolicyScreen() {
             </Paragraph>
 
             <Paragraph>
-              Certain published public content may also be
-              accessible to people who receive a shared link
-              without signing in.
+              Eligible published public lists and associated profile
+              information may also be accessible to people outside
+              Top 3 through shared webpages, as described in the
+              Sharing Outside Top 3 section above.
+            </Paragraph>
+
+            <Paragraph>
+              When a link is shared externally, messaging services,
+              social media platforms, and other third-party services
+              may retrieve, display, and store the information and
+              images associated with that link. Their handling of
+              this information is subject to their own privacy
+              practices.
             </Paragraph>
           </PolicySubsection>
 
@@ -934,6 +1010,15 @@ export default function PrivacyPolicyScreen() {
             technical systems may require additional time to
             complete deletion after a deletion request is
             initiated.
+          </Paragraph>
+
+          <Paragraph>
+            Previously shared links, screenshots, downloaded images,
+            and cached social or messaging previews may remain
+            available outside Top 3 after the original list is
+            changed, made private, unpublished, removed, or deleted.
+            Top 3 cannot guarantee the removal of copies retained by
+            other people or independent third-party services.
           </Paragraph>
 
           <Paragraph>
@@ -1062,6 +1147,21 @@ export default function PrivacyPolicyScreen() {
           </Paragraph>
 
           <Paragraph>
+            You can prevent future public access to your lists
+            through Top 3&apos;s external sharing features by making
+            your account private, or by unpublishing or deleting
+            individual lists. These actions do not necessarily
+            remove copies that have already been distributed outside
+            Top 3.
+          </Paragraph>
+
+          <Paragraph>
+            We encourage you to review your account visibility and
+            published lists before participating in external
+            sharing.
+          </Paragraph>
+
+          <Paragraph>
             To make a privacy request, contact
             support@top3taste.com.
           </Paragraph>
@@ -1180,6 +1280,15 @@ export default function PrivacyPolicyScreen() {
             privacy controls that allow users to make
             informed choices about their participation in
             Top 3.
+          </Paragraph>
+
+          <Paragraph>
+            Teen users should carefully consider the information
+            they include in public profiles and published lists,
+            particularly because public content may be shared with
+            people outside Top 3. We encourage younger users to
+            discuss their privacy choices with a parent, guardian,
+            or trusted adult.
           </Paragraph>
         </PolicySection>
 

@@ -61,7 +61,7 @@ function VisibilityCard({
         disabled,
       }}
       accessibilityLabel={title}
-      accessibilityHint={description}>
+      accessibilityHint={[description, ...details].join(" ")}>
       <View style={styles.optionHeader}>
         <View style={styles.optionContent}>
           <AppText variant="headline">
@@ -108,7 +108,7 @@ function VisibilityCard({
             },
           ]}>
           <AppText variant="headline">
-            When your account is private
+            When your account is {value}
           </AppText>
 
           {details.map((detail) => (
@@ -264,7 +264,12 @@ export default function PrivacyScreen() {
                   selectedVisibility
                 }
                 title="Public account"
-                description="Anyone can view your profile and published lists."
+                description="Anyone can view your profile and published lists within Top 3. Eligible published lists can also be shared and viewed outside the app."
+                details={[
+                  'You and others can share your published lists externally.',
+                  'People do not need a Top 3 account to view shared lists.',
+                  'This includes lists you have already published.',
+                ]}
                 disabled={isSaving}
                 onSelect={updateVisibility}
               />
@@ -281,11 +286,21 @@ export default function PrivacyScreen() {
                   'You can approve or decline each request.',
                   'Your lists remain hidden from non-followers.',
                   'Your profile can still appear in search.',
+                  'Your lists are not available through public sharing links.',
                 ]}
                 disabled={isSaving}
                 onSelect={updateVisibility}
               />
             </View>
+
+            <AppText
+              variant="label"
+              tone="tertiary"
+              emphasis="regular">
+              Previously shared previews or copies may
+              remain available outside Top 3 after you
+              change your account visibility.
+            </AppText>
           </View>
 
           {isSaving ? (
