@@ -1,0 +1,173 @@
+# Top 3 — Production Release Procedure
+
+Established: December 12, 2026
+
+## Mandatory release rules
+
+- The production Git branch is the authoritative application release source.
+- Development branches must never be used to publish Production updates.
+- Create release candidate branches from production.
+- Cherry-pick or selectively implement approved changes.
+- Never merge an entire Development branch into production.
+- Review the complete release diff, including indirect dependencies.
+- All Production changes must go through a pull request.
+- Automated validation must pass before merging.
+- Merging into production does not authorize or initiate deployment.
+- Publication requires separate, explicit approval.
+- Never bypass the guarded scripts with direct Production EAS commands.
+- Production database migrations and Edge Functions require separate approval.
+- Never automatically submit or publish native builds to app stores.
+- Never incur additional build or service charges without approval.
+
+## Current deployed baseline
+
+Recovery release: December 12, 2026 (Toronto local date)
+
+Git tag:
+production-2026-12-12
+
+Git commit:
+4cf93171435ca5a42fab0dc5e1411768724b4784
+
+EAS update group:
+0010d3d6-de7b-4dc2-94e4-7224a6250cd5
+
+Runtime:
+1.2.0
+
+iOS update:
+01a26ccd-3f9d-7cb3-bb71-6a350c3019c6
+
+Android update:
+01a26ccd-3f9d-7f0b-9ed7-392f9ce7b8b3
+
+Release scope:
+Restore the approved pre-Games application baseline while
+retaining rank-position and external sharing fixes.
+
+Verification:
+- EAS publication confirmed for both platforms.
+- Production channel, runtime and deployed Git commit verified.
+- iOS recovery confirmed on the physical iPhone.
+- Android physical-device verification remains outstanding.
+- Production backend state requires separate verification.
+- Games must remain excluded until explicitly approved.
+
+## Environment separation
+
+Development Supabase:
+kkltzygebomopysklaqq
+
+Production Supabase:
+nxtowcheatxouypzqkzc
+
+Production EAS environment: production
+Production EAS channel: production
+Production EAS update branch: production
+
+Production data is authoritative.
+Never overwrite Production with Development data.
+
+## Release workflow
+
+1. Confirm the currently deployed Production baseline.
+2. Create a release candidate from production.
+3. Include only explicitly approved changes.
+4. Review the complete diff against the deployed baseline.
+5. Verify backend dependencies and native compatibility.
+6. Complete applicable Development and device testing.
+7. Open a pull request targeting production.
+8. Confirm automated checks pass.
+9. Review and merge the approved pull request.
+10. Synchronize the local production branch.
+11. Run the guarded validation-only procedure.
+12. Review the results and obtain explicit release approval.
+13. Run the guarded publication or native build procedure.
+14. Verify the resulting EAS release or build.
+15. Complete applicable physical-device verification.
+16. Record release IDs, Git commit, scope and testing results.
+17. Create and push the appropriate verified release tag.
+18. Update the release documentation.
+
+## OTA validation
+
+Run from the clean, synchronized production branch.
+
+bash scripts/production-deploy.sh \
+  production-2026-12-12 \
+  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  1.2.0 \
+  "Approved release description" \
+  --validate
+
+Replace the baseline tag, update group and runtime with
+the applicable current release values.
+
+Publication requires --publish instead of --validate,
+followed by manual confirmation of the full Git commit.
+
+The OTA procedure targets the existing deployed runtime.
+
+## Native build validation
+
+iOS:
+
+npm run build:ios:production -- \
+  production-2026-12-12 \
+  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  1.2.0 1.2.0 --validate
+
+Android:
+
+npm run build:android:production -- \
+  production-2026-12-12 \
+  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  1.2.0 1.2.0 --validate
+
+The two version arguments represent the currently deployed
+runtime and the approved target application version.
+
+Actual builds require --build and explicit manual approval.
+
+Native builds, store submissions and store publication
+are distinct operations.
+
+## Recovery and incident response
+
+- Stop further Production deployments immediately.
+- Identify the unexpected release group and Git commit.
+- Confirm the last approved compatible release.
+- Review the appropriate recovery or rollback procedure.
+- Obtain explicit approval before executing recovery.
+- Verify recovery on affected platforms.
+- Document the incident and corrective action.
+- Do not reset or overwrite Development work.
+- Do not roll back the database automatically.
+
+## Safeguard limitations
+
+Local scripts reduce accidental publication risk but
+cannot prevent direct EAS commands from bypassing them.
+
+GitHub rules and required checks must be confirmed
+as enforced before relying on them.
+
+Automated checks cannot establish feature approval,
+complete functional correctness or backend compatibility.
+
+Bundle validation is not physical-device testing or proof
+of the exact subsequently published artifact.
+
+Changes to EAS channel mappings, staged rollouts,
+runtime strategies or platform-specific releases may
+require updates to the safeguard scripts.
+
+## Implementation status
+
+The local safeguard scripts have been created and tested
+for wrong-branch rejection. Production environment,
+deployed baseline and mobile bundle checks have passed.
+
+GitHub Actions execution, mandatory status-check enforcement
+and complete integrated Production validation remain
+outstanding at this implementation checkpoint.
