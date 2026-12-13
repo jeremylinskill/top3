@@ -18,13 +18,14 @@ type ShareOverallCollectionInput = {
 };
 
 
-const LOCAL_SHARE_TEST =
-  __DEV__ &&
-  process.env.EXPO_PUBLIC_TOP3_LOCAL_SHARE_TEST === '1';
+const PUBLIC_SHARE_ENABLED =
+  !__DEV__ &&
+  process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
+    'https://nxtowcheatxouypzqkzc.supabase.co';
 
-const LOCAL_SHARE_ORIGIN = 'https://dev.top3taste.com';
+const PUBLIC_SHARE_ORIGIN = 'https://top3taste.com';
 
-async function prepareLocalShareUrl(
+async function preparePublicShareUrl(
   postId: string
 ): Promise<string> {
   const supabaseUrl =
@@ -32,9 +33,9 @@ async function prepareLocalShareUrl(
 
   if (
     supabaseUrl !==
-    'https://kkltzygebomopysklaqq.supabase.co'
+    'https://nxtowcheatxouypzqkzc.supabase.co'
   ) {
-    throw new Error('Development environment required');
+    throw new Error('Production environment required');
   }
 
   const collectionId = postId
@@ -63,7 +64,7 @@ async function prepareLocalShareUrl(
 
   try {
     const response = await fetch(
-      `${LOCAL_SHARE_ORIGIN}/share/${collectionId}/prepare`,
+      `${PUBLIC_SHARE_ORIGIN}/share/${collectionId}/prepare`,
       {
         method: 'POST',
         headers: {
@@ -131,7 +132,7 @@ async function prepareLocalShareUrl(
       result.mode
     );
 
-    return `${LOCAL_SHARE_ORIGIN}${result.path}`;
+    return `${PUBLIC_SHARE_ORIGIN}${result.path}`;
   } finally {
     clearTimeout(timeout);
   }
@@ -179,11 +180,11 @@ export async function sharePublishedCollectionOutside({
   source,
 }: SharePublishedCollectionInput): Promise<void> {
   try {
-    const url = LOCAL_SHARE_TEST
-      ? await prepareLocalShareUrl(postId)
+    const url = PUBLIC_SHARE_ENABLED
+      ? await preparePublicShareUrl(postId)
       : createPublishedCollectionUrl(postId);
     const result = await Share.share(
-      LOCAL_SHARE_TEST
+      PUBLIC_SHARE_ENABLED
         ? { message: url }
         : { title, message: `${title}\n${url}` }
     );
@@ -191,7 +192,7 @@ export async function sharePublishedCollectionOutside({
       trackAnalyticsEvent('collection_shared', { source });
     }
   } catch (error) {
-    if (LOCAL_SHARE_TEST) {
+    if (PUBLIC_SHARE_ENABLED) {
       console.warn('[Public sharing] Preparation failed');
 
       Alert.alert(
