@@ -7,7 +7,7 @@
  */
 export type Top3RequestCopyDetails = {
   categoryId: string;
-  destinationKind: 'overall' | 'type' | 'theme' | 'genre';
+  destinationKind: 'overall' | 'type' | 'theme' | 'genre' | 'franchise';
   topicLabel: string | null;
 };
 
@@ -39,6 +39,10 @@ export function getTop3RequestNotificationTitle(
       return `Top 3 ${/^(Actors|Directors)$/i.test(topic) ? 'All ' : ''}${topic}`;
     case 'theme':
       return `Top 3 ${topic}`;
+    case 'franchise':
+      return details.categoryId === 'movies'
+        ? `Top 3 ${topic}${/\bmovies$/i.test(topic) ? '' : ' Movies'}`
+        : null;
     default:
       return null;
   }

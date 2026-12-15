@@ -9,6 +9,7 @@ import {
   type Top3Request,
 } from '@/lib/supabase/top3-requests';
 import { resolveNotificationCollection } from '@/utils/resolve-notification-collection';
+import { matchesTop3RequestListIdentity } from '@/services/top3-request-list-identity';
 import { getProfileById } from '@/lib/supabase/profiles';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -49,13 +50,8 @@ export default function Top3RequestDestination() {
   function match(r: Top3Request) {
     const input = resolveNotificationCollection(requestDestination(r), options, { includePodcasts: true });
     if (!input) return { input: null, existing: undefined };
-    const norm = (s?: string) => (s ?? '').trim().toLowerCase();
-    const existing = lists.filter(l =>
-      norm(l.category) === norm(input.category) &&
-      (input.collectionOptionId
-        ? norm(l.collectionOptionId) === norm(input.collectionOptionId)
-        : norm(l.type) === norm(input.type) && norm(l.topic) === norm(input.topic))
-    ).sort((a,b) => Number(Boolean(b.publishedAt)) - Number(Boolean(a.publishedAt)))[0];
+    const existing = lists.filter(l => matchesTop3RequestListIdentity(l, input))
+      .sort((a,b) => Number(Boolean(b.publishedAt)) - Number(Boolean(a.publishedAt)))[0];
     return { input, existing };
   }
 
