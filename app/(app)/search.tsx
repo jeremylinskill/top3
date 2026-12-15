@@ -41,6 +41,11 @@ import {
 import { getPublishedPosts } from '@/services/post-service';
 import { verifySavedEligibility } from '@/services/saved-item-eligibility';
 import {
+  filterFranchiseMovies,
+  isMovieFranchiseSelection,
+  verifyFranchiseMovie,
+} from '@/services/movie-franchise-eligibility';
+import {
   getObjectiveMovieThemeConstraint,
   verifyObjectiveMovieThemeItem,
 } from '@/services/objective-movie-theme-eligibility';
@@ -220,6 +225,9 @@ export default function SearchScreen() {
     activeCollection?.collectionOptionId
       ? getOptionById(activeCollection.collectionOptionId)
       : undefined;
+  const isFranchise = isMovieFranchiseSelection(
+    activeCollection?.collectionOptionId, activeCollectionOption
+  );
   const musicianRole = getMusicianRole(activeCollectionOption);
   const objectiveMovieThemeConstraint = useMemo(
     () => getObjectiveMovieThemeConstraint(activeCollectionOption),
@@ -327,17 +335,20 @@ export default function SearchScreen() {
     (activeCollectionOption?.providerMode === 'movie_person' ||
       ['actors', 'directors'].includes(normalizeValue(activeCollection?.type)));
   const savedNeedsEligibility =
-    !musicianRole && !isSavedMoviePeople &&
-    (Boolean(objectiveMovieThemeConstraint) ||
-      (activeCollectionOption?.kind !== 'theme' &&
-        (activeCollectionOption?.kind === 'type' ||
-          Boolean(activeCollection?.topic &&
-            normalizeValue(activeCollection.topic) !== 'general'))));
+    isFranchise ||
+    (!musicianRole && !isSavedMoviePeople &&
+      (Boolean(objectiveMovieThemeConstraint) ||
+        (activeCollectionOption?.kind !== 'theme' &&
+          (activeCollectionOption?.kind === 'type' ||
+            Boolean(activeCollection?.topic &&
+              normalizeValue(activeCollection.topic) !== 'general')))));
   const savedEligibilityKey = JSON.stringify([
     selectedCategory?.id ?? '',
+    activeCollection?.collectionOptionId ?? '',
     activeCollectionOption?.id ?? '',
     activeCollection?.topic ?? '',
     objectiveMovieThemeConstraint,
+    isFranchise ? activeCollectionOption?.providerConfig ?? null : null,
     savedCategoryCandidates.map((item) => [item.id, item.item.id]),
   ]);
 
@@ -356,7 +367,9 @@ export default function SearchScreen() {
       const worker = async () => {
         while (!cancelled && nextIndex < savedCategoryCandidates.length) {
           const item = savedCategoryCandidates[nextIndex++];
-          const outcome = objectiveMovieThemeConstraint
+          const outcome = isFranchise
+            ? verifyFranchiseMovie(item.item, activeCollectionOption)
+            : objectiveMovieThemeConstraint
             ? await verifyObjectiveMovieThemeItem(
                 item.item,
                 objectiveMovieThemeConstraint,
@@ -392,6 +405,7 @@ export default function SearchScreen() {
     return () => { cancelled = true; controller.abort(); };
   }, [
     savedNeedsEligibility,
+    isFranchise,
     isLoadingSavedItems,
     savedCategoryCandidates,
     objectiveMovieThemeConstraint,
@@ -499,6 +513,10 @@ export default function SearchScreen() {
               savedEligibility.ids.has(savedItem.id))
           : [])
       : savedCategoryCandidates;
+    if (isFranchise) {
+      return eligibleCandidates.filter(savedItem =>
+        verifyFranchiseMovie(savedItem.item, activeCollectionOption) === 'match');
+    }
     if (!musicianRole) {
       return eligibleCandidates;
     }
@@ -522,6 +540,8 @@ export default function SearchScreen() {
     savedNeedsEligibility,
     savedEligibility,
     savedEligibilityKey,
+    isFranchise,
+    activeCollectionOption,
   ]);
 
   const configuredType =
@@ -667,6 +687,7 @@ export default function SearchScreen() {
     selectedTopic?.id === 'general' &&
     !selectedType;
   const fallbackSuggestions =
+    isFranchise ||
     isMoviePeopleType ||
     objectiveMovieThemeConstraint ||
     activeCollectionOption?.id?.startsWith('songs-type-') ||
@@ -684,12 +705,18 @@ export default function SearchScreen() {
         : CATEGORY_SUGGESTIONS[
             activeCollection?.category ?? ''
           ] ?? [];
-  const suggestions =
+  const rawSuggestions =
     isLoadingSuggestions
       ? []
       : popularSuggestions.length > 0
         ? popularSuggestions
         : fallbackSuggestions;
+  const suggestions = isFranchise
+    ? filterFranchiseMovies(rawSuggestions, activeCollectionOption)
+    : rawSuggestions;
+  const visibleSearchResults = isFranchise
+    ? filterFranchiseMovies(searchResults, activeCollectionOption)
+    : searchResults;
   const trimmedQuery = searchQuery.trim();
   const canSearch =
     trimmedQuery.length >= MINIMUM_SEARCH_LENGTH;
@@ -701,7 +728,7 @@ export default function SearchScreen() {
 
     setRemoteOptionSuggestions([]);
 
-    if (!optionId) {
+    if (!optionId || isFranchise) {
       return () => {
         isMounted = false;
       };
@@ -756,7 +783,7 @@ export default function SearchScreen() {
     return () => {
       isMounted = false;
     };
-  }, [activeCollectionOption?.id]);
+  }, [activeCollectionOption?.id, isFranchise]);
 
   useEffect(() => {
     let isMounted = true;
@@ -791,7 +818,7 @@ export default function SearchScreen() {
       ) {
         try {
           const providerResults =
-            isMoviePeopleType
+            isMoviePeopleType && !isFranchise
               ? await getPopularMoviePeople(
                   moviePeopleType,
                   20
@@ -842,6 +869,16 @@ export default function SearchScreen() {
             setIsLoadingSuggestions(false);
           }
         }
+      }
+      // Franchise suggestions must come from the verified provider, never
+      // cached theme, community or generic recommendations.
+      if (isFranchise) {
+        if (activeCollectionOption?.kind === 'franchise') {
+          await loadProviderSuggestions(categoryId);
+        } else {
+          setIsLoadingSuggestions(false);
+        }
+        return;
       }
       // Curated Album Types use option-specific suggestions only.
       // Avoid unrelated community and general album recommendations.
@@ -1000,6 +1037,7 @@ export default function SearchScreen() {
     objectiveMovieThemeConstraint,
     activeCollectionOption,
     curatedOptionSuggestions,
+    isFranchise,
   ]);
   function trackCompletedSearch(
     searchKey: string,
@@ -1052,7 +1090,8 @@ export default function SearchScreen() {
           'general',
         trimmedQuery.toLowerCase(),
       ].join('|');
-      const cachedResults = SEARCH_CACHE.get(cacheKey);
+      // Membership is cloud-managed; never reuse a previous franchise search.
+      const cachedResults = isFranchise ? undefined : SEARCH_CACHE.get(cacheKey);
       if (cachedResults) {
         setSearchResults(cachedResults);
         setHasSearched(true);
@@ -1065,7 +1104,9 @@ export default function SearchScreen() {
         return;
       }
       const searchProvider =
-        isMoviePeopleType
+        isFranchise && activeCollectionOption?.kind !== 'franchise'
+          ? undefined
+          : isMoviePeopleType && !isFranchise
           ? (query: string, _topic?: string) =>
               searchMoviePeople(
                 query,
@@ -1104,7 +1145,7 @@ export default function SearchScreen() {
         ) {
           return;
         }
-        SEARCH_CACHE.set(cacheKey, results);
+        if (!isFranchise) SEARCH_CACHE.set(cacheKey, results);
         setSearchResults(results);
         setHasSearched(true);
         setSearchError(null);
@@ -1150,6 +1191,8 @@ export default function SearchScreen() {
     isMoviePeopleType,
     moviePeopleType,
     activeCollectionOption,
+    activeCollection?.collectionOptionId,
+    isFranchise,
     trimmedQuery,
   ]);
   useEffect(() => {
@@ -1307,6 +1350,10 @@ function chooseSuggestion(
     source: SearchSource = 'search'
   ) {
     if (isSavingFirstItemRef.current) return;
+    if (isFranchise && verifyFranchiseMovie(item, activeCollectionOption) !== 'match') {
+      Alert.alert('Movie unavailable', 'Choose a movie from the selected franchise.');
+      return;
+    }
     const selectedRank = Number(rank);
     if (selectedRank < 1 || selectedRank > 3) {
       return;
@@ -1360,7 +1407,9 @@ const normalizedRank = Array.isArray(rank)
   ? rank[0]
   : rank;
   const selectedRank = Number(normalizedRank);
-  const pageTitle = selectedType
+  const pageTitle = isFranchise
+    ? activeCollectionOption?.name ?? activeCollection?.title ?? categoryName
+    : selectedType
     ? activeCollection?.topic &&
       selectedTopic?.id !== 'general'
       ? `${topicName} ${selectedType.name}`
@@ -1714,7 +1763,7 @@ const normalizedRank = Array.isArray(rank)
                   {searchError}
                 </AppText>
               </View>
-            ) : searchResults.length === 0 ? (
+            ) : visibleSearchResults.length === 0 ? (
               <View
                 style={[
                   styles.messageContainer,
@@ -1773,7 +1822,7 @@ const normalizedRank = Array.isArray(rank)
                     },
                   ]}>
                   <View style={styles.resultsContent}>
-                    {searchResults.map((item) =>
+                    {visibleSearchResults.map((item) =>
                       renderSelectionRow(
                         item,
                         'search'

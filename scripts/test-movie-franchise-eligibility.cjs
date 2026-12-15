@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { getAllowedFranchiseMovieIds, getFranchiseMovieId,
-  verifyFranchiseMovie, filterFranchiseMovies } = require(path.resolve(process.argv[2]));
+  verifyFranchiseMovie, filterFranchiseMovies, isMovieFranchiseSelection } = require(path.resolve(process.argv[2] || 'services/movie-franchise-eligibility.ts'));
 
 const option = (ids, overrides = {}) => ({
   categoryId: 'movies', kind: 'franchise', providerKey: 'tmdb',
@@ -35,4 +35,12 @@ const large = Array.from({ length: 60 }, (_, i) => i + 1);
 assert.equal(getAllowedFranchiseMovieIds(option(large)).length, 60);
 assert.equal(verifyFranchiseMovie(item('movie-60'), option(large)), 'match');
 assert.equal(getFranchiseMovieId(item(`movie-${Number.MAX_SAFE_INTEGER}`)), Number.MAX_SAFE_INTEGER);
+assert.equal(isMovieFranchiseSelection('movies-franchise-marvel'), true);
+assert.equal(isMovieFranchiseSelection(' MOVIES-FRANCHISE-MCU '), true);
+assert.equal(isMovieFranchiseSelection('other-id', catalogue), true);
+assert.equal(isMovieFranchiseSelection('movies-theme-comfort'), false);
+assert.equal(isMovieFranchiseSelection(undefined), false);
+assert.equal(verifyFranchiseMovie(item('movie-10'), undefined), 'unknown');
+assert.deepEqual(filterFranchiseMovies([item('movie-10')], undefined), []);
+assert.deepEqual(filterFranchiseMovies([item('movie-10'), item('movie-20')], option([20])), [item('movie-20')]);
 console.log('MOVIE FRANCHISE ELIGIBILITY TESTS PASSED');

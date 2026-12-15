@@ -12,6 +12,15 @@ export type MovieFranchiseOption = {
 
 export type MovieFranchiseEligibility = 'match' | 'no-match' | 'unknown';
 
+/** Reserve movies-franchise-* IDs so a missing option cannot enable general search. */
+export function isMovieFranchiseSelection(
+  optionId?: string,
+  option?: MovieFranchiseOption
+): boolean {
+  return option?.kind === 'franchise' ||
+    Boolean(optionId?.trim().toLowerCase().startsWith('movies-franchise-'));
+}
+
 /** Undefined means missing or invalid configuration, not unrestricted search. */
 export function getAllowedFranchiseMovieIds(
   option?: MovieFranchiseOption
