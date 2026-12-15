@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { Post } from '@/types/post';
 import { Top3Item } from '@/types/top3-item';
 import { Top3List } from '@/types/top3-list';
+import { matchesFranchiseCollectionIdentity } from '@/services/movie-franchise-eligibility';
 
 type CollectionStatus = 'draft' | 'published';
 
@@ -116,6 +117,9 @@ function collectionMatchesIdentity(
     normalizeOptionalValue(
       input.collectionOptionId
     );
+
+  const franchiseMatch = matchesFranchiseCollectionIdentity(collectionOptionId, inputCollectionOptionId);
+  if (franchiseMatch !== undefined) return franchiseMatch;
 
   if (
     collectionOptionId &&

@@ -13,6 +13,11 @@ import { useOnboardingCollection } from '@/context/onboarding-collection-context
 import { useTop3 } from '@/context/top3-context';
 import { CollectionOption } from '@/types/collection-option';
 import {
+  getBrowsableMovieFranchises,
+  getMovieFranchiseListTitle,
+  matchesFranchiseCollectionIdentity,
+} from '@/services/movie-franchise-eligibility';
+import {
   getCollectionOptionBrowseTitle,
   getCollectionOptionListTitle,
 } from '@/utils/collection-option-list-title';
@@ -74,6 +79,10 @@ function findExistingCollection(
       list.collectionOptionId
         ?.trim()
         .toLowerCase();
+    const franchiseMatch = matchesFranchiseCollectionIdentity(
+      normalizedCollectionOptionId, existingCollectionOptionId
+    );
+    if (franchiseMatch !== undefined) return franchiseMatch;
     if (
       normalizedCollectionOptionId &&
       existingCollectionOptionId
@@ -190,6 +199,7 @@ export default function CreateTopicScreen() {
     themeSearchQuery,
     setThemeSearchQuery,
   ] = useState('');
+  const [franchiseSearchQuery, setFranchiseSearchQuery] = useState('');
   const [
     themeBrowseMode,
     setThemeBrowseMode,
@@ -309,7 +319,7 @@ export default function CreateTopicScreen() {
     ? params.mode[0]
     : params.mode;
   const mode =
-    requestedMode === 'type' || requestedMode === 'theme'
+    requestedMode === 'type' || requestedMode === 'theme' || requestedMode === 'franchise'
       ? requestedMode
       : undefined;
 
@@ -347,6 +357,11 @@ export default function CreateTopicScreen() {
       selectedCategory.id,
       'theme'
     );
+  // Requests and onboarding are separate rollout surfaces; enable only after
+  // their routes and persistence are verified. No active options means no card.
+  const franchises = selectedCategory.id === 'movies' && !isRequestMode && !isOnboardingCreate
+    ? getBrowsableMovieFranchises(getOptionsForCategory('movies', 'franchise'))
+    : [];
   const hasGenreOptions = topics.length > 0;
   const hasTypeOptions =
     typeOptions.length > 0;
@@ -375,6 +390,7 @@ export default function CreateTopicScreen() {
       ? 'Choose the kind of game to rank.'
       : 'Choose what or who to rank.';
   const themeCardSubtitle = 'Rank around an idea or experience.';
+  const franchiseCardSubtitle = 'Rank movies from your favourite franchises.';
   const typeScreenSubtitle = typeCardSubtitle;
   const overallCollection = findExistingCollection(
     lists,
@@ -424,9 +440,16 @@ export default function CreateTopicScreen() {
     if (isCreatingRef.current) {
       return;
     }
+    const isFranchise = collectionOption?.kind === 'franchise';
+    if (isFranchise && !franchises.some(option => option.id === collectionOption?.id)) {
+      return;
+    }
     const topicName =
       collectionOption?.name ??
       topic?.name;
+    // Namespace the legacy category/type/topic unique index. The durable
+    // identity is still collectionOptionId, not the editable franchise name.
+    const typeName = isFranchise ? 'Franchise' : undefined;
     const title =
       titleOverride ?? buildCollectionTitle(selectedCategory.id, topic?.id);
     if (requestUserId) {
@@ -466,7 +489,7 @@ export default function CreateTopicScreen() {
       lists,
       selectedCategory.id,
       topicName,
-      undefined,
+      typeName,
       collectionOption?.id
     );
     if (existingCollection) {
@@ -486,6 +509,7 @@ export default function CreateTopicScreen() {
     try {
       const listId = startListWithoutSaving({
         category: selectedCategory.id,
+        ...(isFranchise ? { type: typeName } : {}),
         topic: topicName,
         themeId:
           mode === 'theme'
@@ -513,7 +537,7 @@ export default function CreateTopicScreen() {
       setCreatingCollectionKey(null);
     }
   }
-  function openMode(nextMode: 'type' | 'theme') {
+  function openMode(nextMode: 'type' | 'theme' | 'franchise') {
     router.push(
       {
         pathname: isOnboardingCreate ? '/onboarding-create-topic' : '/create-topic',
@@ -802,6 +826,96 @@ export default function CreateTopicScreen() {
               />
             </Pressable>
           ) : null}
+          {franchises.length > 0 ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.choiceCard,
+                styles.choiceCardSpacing,
+                { backgroundColor: colors.surface },
+                pressed && styles.pressed,
+              ]}
+              onPress={() => openMode('franchise')}
+              accessibilityRole="button"
+              accessibilityLabel="Create a Movies Top 3 by franchise">
+              <View style={styles.choiceText}>
+                <AppText variant="selectionTitle">By franchise</AppText>
+                <AppText variant="subtitle" style={styles.choiceSubtitle}>
+                  {franchiseCardSubtitle}
+                </AppText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
+            </Pressable>
+          ) : null}
+        </View>
+      </CreateTopicScrollShell>
+    );
+  }
+  if (mode === 'franchise') {
+    const visibleFranchises = getBrowsableMovieFranchises(franchises, franchiseSearchQuery);
+    return (
+      <CreateTopicScrollShell
+        key={`${selectedCategory.id}:franchise`}
+        backgroundColor={colors.background}
+        persistKeyboardTaps>
+        <PageHeader title="By franchise" subtitle={franchiseCardSubtitle} />
+        <View style={styles.content}>
+          <SearchInput
+            borderless
+            value={franchiseSearchQuery}
+            onChangeText={setFranchiseSearchQuery}
+            placeholder="Search franchises..."
+            accessibilityLabel="Search franchises"
+          />
+          <View style={styles.themeListSection}>
+            {visibleFranchises.length > 0 ? (
+              <View style={styles.themeList}>
+                {visibleFranchises.map(option => {
+                  const title = getMovieFranchiseListTitle(option.name);
+                  const existing = lists.find(list =>
+                    matchesFranchiseCollectionIdentity(list.collectionOptionId, option.id) === true);
+                  return (
+                    <Pressable
+                      key={option.id}
+                      style={({ pressed }) => [
+                        styles.themeRow,
+                        { backgroundColor: colors.surface },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => chooseCollection(undefined, title, option)}
+                      disabled={creatingCollectionKey !== null}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${existing?.publishedAt ? 'Edit' : 'Create'} ${title}`}>
+                      <View style={styles.themeRowText}>
+                        <AppText variant="selectionTitle" style={styles.themeRowTitle}>
+                          {option.name}
+                        </AppText>
+                        {option.browseLabel ? (
+                          <AppText variant="subtitle" tone="tertiary"
+                            style={styles.themeRowDescription} numberOfLines={2}>
+                            {option.browseLabel}
+                          </AppText>
+                        ) : null}
+                      </View>
+                      {creatingCollectionKey === option.id ? (
+                        <ActivityIndicator size="small" color={colors.secondaryText} />
+                      ) : (
+                        <Ionicons name="chevron-forward" size={22} color={colors.tertiaryText} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.themeEmptyState}>
+                <AppText variant="selectionTitle">
+                  {franchises.length ? 'No franchises found' : 'No franchises available'}
+                </AppText>
+                <AppText variant="subtitle" tone="tertiary" style={styles.themeEmptyText}>
+                  {franchises.length ? 'Try another keyword.' : 'Go back to choose another way to rank.'}
+                </AppText>
+              </View>
+            )}
+          </View>
         </View>
       </CreateTopicScrollShell>
     );

@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { getAllowedFranchiseMovieIds, getFranchiseMovieId,
-  verifyFranchiseMovie, filterFranchiseMovies, isMovieFranchiseSelection } = require(path.resolve(process.argv[2] || 'services/movie-franchise-eligibility.ts'));
+  verifyFranchiseMovie, filterFranchiseMovies, isMovieFranchiseSelection,
+  matchesFranchiseCollectionIdentity, getMovieFranchiseListTitle, getBrowsableMovieFranchises } = require(path.resolve(process.argv[2] || 'services/movie-franchise-eligibility.ts'));
 
 const option = (ids, overrides = {}) => ({
   categoryId: 'movies', kind: 'franchise', providerKey: 'tmdb',
@@ -43,4 +44,18 @@ assert.equal(isMovieFranchiseSelection(undefined), false);
 assert.equal(verifyFranchiseMovie(item('movie-10'), undefined), 'unknown');
 assert.deepEqual(filterFranchiseMovies([item('movie-10')], undefined), []);
 assert.deepEqual(filterFranchiseMovies([item('movie-10'), item('movie-20')], option([20])), [item('movie-20')]);
+const marvel = option([10, 20, 30], { id: 'movies-franchise-mcu', name: 'Marvel Cinematic Universe', active: true, keywords: ['MCU'] });
+const bond = option([20, 30, 40], { id: 'movies-franchise-bond', name: 'James Bond Movies', active: true, keywords: ['007'] });
+const incomplete = { ...marvel, providerConfig: { allowedMovieIds: [10, 10] } };
+assert.deepEqual(getBrowsableMovieFranchises([marvel, bond, incomplete, { ...bond, active: false }, { ...bond, kind: 'theme' }, { ...bond, id: 'unexpected' }]), [marvel, bond]);
+assert.deepEqual(getBrowsableMovieFranchises([marvel, bond], ' MCU '), [marvel]);
+assert.deepEqual(getBrowsableMovieFranchises([marvel, bond], 'bond'), [bond]);
+assert.deepEqual(getBrowsableMovieFranchises([marvel, bond], 'unrelated'), []);
+assert.equal(getMovieFranchiseListTitle(marvel.name), 'Top 3 Marvel Cinematic Universe Movies');
+assert.equal(getMovieFranchiseListTitle(bond.name), 'Top 3 James Bond Movies');
+assert.equal(matchesFranchiseCollectionIdentity(marvel.id, marvel.id.toUpperCase()), true);
+assert.equal(matchesFranchiseCollectionIdentity(marvel.id, bond.id), false);
+assert.equal(matchesFranchiseCollectionIdentity(marvel.id, undefined), false);
+assert.equal(matchesFranchiseCollectionIdentity(undefined, marvel.id), false);
+assert.equal(matchesFranchiseCollectionIdentity('movies-theme-comfort', 'movies-theme-other'), undefined);
 console.log('MOVIE FRANCHISE ELIGIBILITY TESTS PASSED');

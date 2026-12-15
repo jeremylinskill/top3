@@ -70,3 +70,38 @@ export function filterFranchiseMovies<T extends { id: string }>(
     return true;
   });
 }
+
+/** Franchise identity is never inferred from a title or a legacy topic. */
+export function matchesFranchiseCollectionIdentity(
+  firstId?: string | null,
+  secondId?: string | null
+): boolean | undefined {
+  const first = firstId?.trim().toLowerCase();
+  const second = secondId?.trim().toLowerCase();
+  if (!isMovieFranchiseSelection(first) && !isMovieFranchiseSelection(second)) {
+    return undefined;
+  }
+  return Boolean(first && second && first === second);
+}
+
+export function getMovieFranchiseListTitle(name: string): string {
+  const title = name.trim();
+  return `Top 3 ${title}${/\bmovies$/i.test(title) ? '' : ' Movies'}`;
+}
+
+/** Only configured, active franchises with enough eligible movies can be started. */
+export function getBrowsableMovieFranchises<T extends MovieFranchiseOption & {
+  id: string;
+  name: string;
+  active: boolean;
+  keywords: readonly string[];
+}>(options: readonly T[], query = ''): T[] {
+  const normalized = query.trim().toLowerCase();
+  return options.filter(option =>
+    option.active && option.kind === 'franchise' &&
+    isMovieFranchiseSelection(option.id) &&
+    (getAllowedFranchiseMovieIds(option)?.length ?? 0) >= 3 &&
+    (!normalized || [option.name, ...option.keywords].some(value =>
+      value.toLowerCase().includes(normalized)))
+  );
+}
