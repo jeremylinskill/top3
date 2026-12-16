@@ -826,7 +826,7 @@ export default function SearchScreen() {
               : await getPopularSuggestionsByCategory(
                   resolvedCategoryId,
                   topic,
-                  20,
+                  isFranchise ? 500 : 20,
                   undefined,
                   activeCollectionOption,
                   true
@@ -1408,7 +1408,7 @@ const normalizedRank = Array.isArray(rank)
   : rank;
   const selectedRank = Number(normalizedRank);
   const pageTitle = isFranchise
-    ? activeCollectionOption?.name ?? activeCollection?.title ?? categoryName
+    ? activeCollection?.title ?? activeCollectionOption?.name ?? categoryName
     : selectedType
     ? activeCollection?.topic &&
       selectedTopic?.id !== 'general'
@@ -1430,9 +1430,9 @@ const normalizedRank = Array.isArray(rank)
       : 'a';
 
   const searchPlaceholder =
-    `Search for ${searchArticle} ${searchItemName}...`;
+    isFranchise ? 'Search franchise movies...' : `Search for ${searchArticle} ${searchItemName}...`;
   const resultsTitle =
-    selectedType
+    isFranchise ? 'Movie results' : selectedType
       ? `${selectedType.name} Results`
       : isCustomTopic
         ? `${categoryName} Results`
@@ -1457,7 +1457,7 @@ const normalizedRank = Array.isArray(rank)
         : getTop3ItemMetadata(
             item,
             activeCollection?.category ?? ''
-          ) || 'Details unavailable';
+          ) || (isFranchise ? item.releaseYear : undefined) || 'Details unavailable';
     return (
       <Pressable
         key={`${source}:${item.id}`}
@@ -1634,7 +1634,7 @@ const normalizedRank = Array.isArray(rank)
                 }}
               />
             </View>
-            {!canSearch ? (
+            {!canSearch && !isFranchise ? (
               <AppText
                 variant="subtitle"
                 tone="tertiary"
@@ -1643,7 +1643,21 @@ const normalizedRank = Array.isArray(rank)
                 characters to search.
               </AppText>
             ) : null}
-            {!hasSearched &&
+            {isFranchise && !canSearch ? (
+              <View style={styles.resultsContent}>
+                <AppText variant="sectionTitle" style={styles.sectionTitle}>All franchise movies</AppText>
+                {isLoadingSuggestions ? (
+                  Array.from({ length: 5 }, (_, index) => (
+                    <SearchResultSkeleton key={index} artworkWidth={artworkRule.width} artworkHeight={artworkRule.height} />
+                  ))
+                ) : filterFranchiseMovies(suggestionPool, activeCollectionOption).length > 0 ? (
+                  filterFranchiseMovies(suggestionPool, activeCollectionOption).map(item => renderSelectionRow(item, 'search'))
+                ) : (
+                  <AppText variant="bodyLarge" tone="tertiary">Movie catalogue unavailable. Try searching or reopen this screen.</AppText>
+                )}
+              </View>
+            ) : null}
+            {!isFranchise && !hasSearched &&
             !canSearch &&
             suggestions.length > 0 ? (
               <View style={styles.suggestionsSection}>
@@ -1776,7 +1790,7 @@ const normalizedRank = Array.isArray(rank)
                   variant="sectionTitle"
                   emphasis="semibold"
                   style={styles.messageTitle}>
-                  No {searchItemName} results found
+                  {isFranchise ? 'No matching movies in this franchise' : `No ${searchItemName} results found`}
                 </AppText>
                 <AppText
                   variant="bodyLarge"
@@ -1784,7 +1798,7 @@ const normalizedRank = Array.isArray(rank)
                   style={styles.messageText}>
                   {musicianRole
                     ? "Can't find the musician you're looking for?"
-                    : 'Try another title or a broader search.'}
+                    : isFranchise ? 'Try another movie title or clear your search to browse the catalogue.' : 'Try another title or a broader search.'}
                 </AppText>
                 {musicianRole ? (
                   <AuthProviderButton

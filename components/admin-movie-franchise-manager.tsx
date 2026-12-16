@@ -1,17 +1,51 @@
 import AppText from '@/components/app-text';
+import AuthProviderButton from '@/components/auth-provider-button';
+import ScreenHeader, { SCREEN_HEADER_HEIGHT } from '@/components/screen-header';
 import PrimaryButton from '@/components/primary-button';
 import { useCollectionOptions } from '@/context/collection-options-context';
 import { useAppColors } from '@/hooks/use-app-colors';
+import { useHomeStickyHeader } from '@/hooks/use-home-sticky-header';
 import { searchMovies } from '@/providers/movies-and-tv';
+import { getAllowedFranchiseMovieIds } from '@/services/movie-franchise-eligibility';
 import { getAdminMovieFranchise, saveAdminMovieFranchise } from '@/services/admin-movie-franchise-service';
 import { franchiseAdminId, franchiseAdminProblem, toFranchiseAdminMovie, type FranchiseAdminDefinition, type FranchiseAdminMovie } from '@/services/movie-franchise-admin-model';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Reanimated from 'react-native-reanimated';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const empty = (): FranchiseAdminDefinition => ({ id: '', name: '', description: '', active: false, version: null, movies: [] });
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+
+// Match the scrolling header pattern in Manage List Ideas. Mount inside the
+// modal's safe-area provider and reset the scroll state each time it opens.
+function FranchiseEditorScrollShell({ children, onBackPress }: {
+  children: ReactNode;
+  onBackPress: () => void;
+}) {
+  const colors = useAppColors();
+  const insets = useSafeAreaInsets();
+  const ignoreScrollOffset = useCallback((_offset: number) => {}, []);
+  const ignoreScrolledState = useCallback((_scrolled: boolean) => {}, []);
+  const { scrollHandler, headerStyle } = useHomeStickyHeader(ignoreScrollOffset, ignoreScrolledState);
+
+  return (
+    <SafeAreaView style={[styles.flex, { backgroundColor: colors.background }]} edges={['left', 'right', 'bottom']}>
+      <Reanimated.View pointerEvents="box-none" style={[
+        styles.scrollingHeader,
+        { height: insets.top + SCREEN_HEADER_HEIGHT + 16 },
+        headerStyle,
+      ]}>
+        <ScreenHeader showBackButton onBackPress={onBackPress} overlay featheredBackdrop androidStatusBarGlass />
+      </Reanimated.View>
+      <Reanimated.ScrollView keyboardShouldPersistTaps="handled" onScroll={scrollHandler} scrollEventThrottle={16}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + SCREEN_HEADER_HEIGHT + 26 }]}>
+        {children}
+      </Reanimated.ScrollView>
+    </SafeAreaView>
+  );
+}
 
 /** Rendered only inside the administrator-gated Manage List Ideas overview. */
 export default function AdminMovieFranchiseManager() {
@@ -116,21 +150,21 @@ export default function AdminMovieFranchiseManager() {
     {franchises.length === 0 ? <AppText>No franchises yet.</AppText> : null}
     {franchises.map(option => <Pressable key={option.id} accessibilityRole="button" disabled={busy}
       onPress={() => { void open(option.id); }} style={[styles.row, { backgroundColor: colors.surface }]}>
-      <View style={styles.flex}><AppText variant="headline">{option.name}</AppText><AppText variant="metadata">{option.active ? 'Active' : 'Inactive'}</AppText></View>
+      <View style={styles.flex}><AppText variant="headline">{option.name}</AppText><AppText variant="metadata">{option.active ? 'Active' : 'Inactive'} · {getAllowedFranchiseMovieIds(option)?.length ?? 0} movies</AppText></View>
       <Ionicons name="chevron-forward" size={20} color={colors.tertiaryText} />
     </Pressable>)}
     <PrimaryButton title="Add Movie Franchise" disabled={busy} onPress={() => { void open(); }} />
     <Modal visible={Boolean(editor)} animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
-      {editor ? <SafeAreaView style={[styles.flex, { backgroundColor: colors.background }]}>
-        <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Close franchise editor" onPress={close} disabled={busy} style={styles.action}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable>
-          <AppText variant="headline">{editor.version ? 'Edit Movie Franchise' : 'Add Movie Franchise'}</AppText></View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      {editor ? <SafeAreaProvider style={styles.flex}>
+        <FranchiseEditorScrollShell onBackPress={close}>
+          {!editor.version ? <AppText variant="pageTitle">Add Movie Franchise</AppText> : null}
           {editor.version ? <View style={styles.field}><AppText variant="formLabel">Franchise name (fixed)</AppText><AppText variant="headline">{editor.name}</AppText></View> :
             field('Franchise name', editor.name, name => setEditor(previous => previous && ({ ...previous, name, id: franchiseAdminId(name) })), 100)}
           <AppText variant="metadata">{editor.id || 'Identifier is generated from the name.'}</AppText>
           {field('Description', editor.description, description => setEditor(previous => previous && ({ ...previous, description })), 300, true)}
-          <AppText variant="metadata">{editor.active ? 'Active — changes to membership will be live when saved.' : 'Inactive — save before activating.'}</AppText>
+          <AppText variant="metadata">{editor.active ? 'Active — changes to membership will be live when saved.' : dirty || !editor.version ? 'Inactive — save before activating.' : 'Inactive — ready to activate.'}</AppText>
+          {editor.version ? <PrimaryButton title={editor.active ? 'Deactivate franchise' : 'Activate franchise'} disabled={busy || dirty || Boolean(problem)}
+            onPress={() => confirmActivation(!editor.active)} /> : null}
           <AppText variant="sectionTitle">Add movies</AppText>
           <TextInput accessibilityLabel="Search TMDB movies" placeholder="Search movies..." placeholderTextColor={colors.tertiaryText}
             value={query} onChangeText={changeQuery} editable={!busy} returnKeyType="search" onSubmitEditing={() => { void runSearch(); }}
@@ -148,17 +182,15 @@ export default function AdminMovieFranchiseManager() {
           {busy ? <ActivityIndicator /> : null}
           <PrimaryButton title={editor.version ? 'Save changes' : 'Save inactive franchise'} disabled={busy || Boolean(problem) || nameConflict || !dirty}
             onPress={() => { if (editor.active) Alert.alert('Save live changes?', 'These changes apply to the active franchise.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Save', onPress: () => { void save(true); } }]); else void save(false); }} />
-          {editor.version ? <PrimaryButton title={editor.active ? 'Deactivate franchise' : 'Activate franchise'} disabled={busy || dirty || Boolean(problem)}
-            onPress={() => confirmActivation(!editor.active)} /> : null}
-          <PrimaryButton title="Close" onPress={close} disabled={busy} />
-        </ScrollView>
-      </SafeAreaView> : null}
+          <AuthProviderButton title="Close" variant="secondary" onPress={close} disabled={busy} />
+        </FranchiseEditorScrollShell>
+      </SafeAreaProvider> : null}
     </Modal>
   </View>;
 }
 const styles = StyleSheet.create({
   section: { gap: 12, marginTop: 24 }, flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, minHeight: 52 },
+  scrollingHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 },
   content: { padding: 20, paddingBottom: 50, gap: 14 }, field: { gap: 8 },
   input: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, minHeight: 50 },
   multiline: { minHeight: 88, textAlignVertical: 'top' },

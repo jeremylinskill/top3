@@ -1639,16 +1639,19 @@ export default function DiscoverScreen() {
               </View>
             ) : null}
 
-            {filteredTopics.length > 0 ? (
-              <View style={styles.resultSection}>
+            {[
+              { title: 'Genres', topics: filteredTopics.filter(topic => !topic.collectionOptionId) },
+              { title: 'Franchises', topics: filteredTopics.filter(topic => Boolean(topic.collectionOptionId)) },
+            ].map(section => section.topics.length > 0 ? (
+              <View key={section.title} style={styles.resultSection}>
                 <AppText
                   variant="sectionTitle"
                   style={styles.sectionTitle}>
-                  Genres
+                  {section.title}
                 </AppText>
 
                 <View style={styles.topicList}>
-                  {filteredTopics.map(
+                  {section.topics.map(
                     (topic) => (
                       <DiscoverListCard
                         key={topic.id}
@@ -1666,7 +1669,7 @@ export default function DiscoverScreen() {
                   )}
                 </View>
               </View>
-            ) : null}
+            ) : null)}
 
             {displayedMatchingCollections.length > 0 ? (
               <View style={styles.resultSection}>

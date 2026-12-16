@@ -227,7 +227,8 @@ async function loadFranchiseCatalogue(
   if (movies.length !== allowed.length) {
     throw new Error('Franchise movie catalogue is incomplete.');
   }
-  return movies;
+  // Match the normal TMDB movie provider's year subtitle convention.
+  return movies.map(movie => ({ ...movie, subtitle: movie.subtitle || movie.releaseYear }));
 }
 
 export function getSearchProvider(
