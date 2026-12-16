@@ -12,6 +12,7 @@ export type SharePublishedCollectionInput = {
 
 type ShareOverallCollectionInput = {
   category: string;
+  collectionOptionId?: string;
   topic?: string;
   title: string;
   source?: string;
@@ -151,6 +152,7 @@ export function createPublishedCollectionUrl(
 export function createOverallCollectionUrl({
   category,
   topic,
+  collectionOptionId,
 }: Omit<
   ShareOverallCollectionInput,
   'title' | 'source'
@@ -160,6 +162,7 @@ export function createOverallCollectionUrl({
       category,
       topic: topic?.trim() || 'general',
       view: 'overall',
+      ...(collectionOptionId ? { collectionOptionId, type: 'Franchise', collectionScope: 'specific' } : {}),
     },
   });
 }
@@ -217,12 +220,14 @@ export const sharePublishedCollection = sharePublishedCollectionOutside;
 export async function shareOverallCollection({
   category,
   topic,
+  collectionOptionId,
   title,
   source,
 }: ShareOverallCollectionInput): Promise<void> {
   const url = createOverallCollectionUrl({
     category,
     topic,
+    collectionOptionId,
   });
 
   try {

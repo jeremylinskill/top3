@@ -1,3 +1,4 @@
+import { getDiscoveryFranchiseParams } from '@/services/movie-franchise-discovery';
 import ActionSheet, {
   ActionSheetAction,
 } from '@/components/action-sheet';
@@ -721,12 +722,15 @@ export default function FeedScreen() {
         collectionScope: 'specific',
         category:
           post.collection.category,
-        topic: normalizeTopic(
+        topic: getDiscoveryFranchiseParams(post.collection).collectionOptionId
+          ? post.collection.topic ?? 'general'
+          : normalizeTopic(
           post.collection.topic
         ),
         ...(post.collection.type
           ? { type: post.collection.type }
           : {}),
+        ...getDiscoveryFranchiseParams(post.collection),
       },
     });
   }
