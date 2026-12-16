@@ -1,5 +1,5 @@
 /** The admin RPC accepts only these fields, not the full Top3Item payload. */
-export type FranchiseAdminMovie = { id: string; title: string; releaseYear?: string; imageUrl?: string };
+export type FranchiseAdminMovie = { id: string; title: string; releaseYear?: string; imageUrl?: string; genres?: string[]; rating?: number };
 export type FranchiseAdminDefinition = {
   id: string; name: string; description: string; active: boolean;
   version: string | null; movies: FranchiseAdminMovie[];
@@ -13,7 +13,12 @@ export function toFranchiseAdminMovie(value: unknown): FranchiseAdminMovie | und
   const m = value as Record<string, unknown>;
   if (typeof m.id !== 'string' || !/^movie-[1-9][0-9]{0,8}$/.test(m.id) ||
       typeof m.title !== 'string' || !m.title.trim() || m.title.trim().length > 180) return undefined;
+  const genres = Array.isArray(m.genres) && m.genres.length >= 1 && m.genres.length <= 20 &&
+    m.genres.every(g => typeof g === 'string' && g.trim().length > 0 && g.length <= 100)
+    ? [...new Set(m.genres.map((g: string) => g.trim()))] : undefined;
   return { id: m.id, title: m.title.trim(),
+    ...(genres ? { genres } : {}),
+    ...(typeof m.rating === 'number' && Number.isFinite(m.rating) && m.rating >= 0 && m.rating <= 10 ? { rating: m.rating } : {}),
     ...(typeof m.releaseYear === 'string' && /^[0-9]{4}$/.test(m.releaseYear) ? { releaseYear: m.releaseYear } : {}),
     ...(typeof m.imageUrl === 'string' && m.imageUrl.length <= 512 && /^https:\/\/image\.tmdb\.org\/t\/p\//.test(m.imageUrl) ? { imageUrl: m.imageUrl } : {}) };
 }
