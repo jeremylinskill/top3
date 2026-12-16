@@ -50,6 +50,7 @@ import {
   verifyObjectiveMovieThemeItem,
 } from '@/services/objective-movie-theme-eligibility';
 import { Top3Item } from '@/types/top3-item';
+import { formatCollectionDisplayTitle } from '@/utils/build-collection-title';
 import {
   getTop3ItemMetadata,
 } from '@/utils/top3-item-metadata';
@@ -1566,7 +1567,7 @@ const normalizedRank = Array.isArray(rank)
         onScroll={onStickySearchScroll}
         scrollEventThrottle={16}>
       <PageHeader
-        title={`${selectedCategory?.icon ?? '⭐'} ${pageTitle}`}
+        title={`${selectedCategory?.icon ?? '⭐'} ${formatCollectionDisplayTitle(pageTitle)}`}
         subtitle={pageSubtitle}
       />
       {!isOnboardingSearch ? (
