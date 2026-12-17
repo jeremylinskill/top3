@@ -3,6 +3,7 @@ import {
   TOP3_CATEGORIES,
 } from '@/constants/top3-categories';
 import type { CollectionOption } from '@/types/collection-option';
+import { getBrowsableMovieFranchises, getMovieFranchiseListTitle } from '@/services/movie-franchise-eligibility';
 import { getCollectionOptionListTitle } from '@/utils/collection-option-list-title';
 import {
   NotificationDestination,
@@ -62,6 +63,18 @@ export function resolveNotificationCollection(
 
   if (!option) {
     return null;
+  }
+
+  // Match the Create a Top 3 franchise identity, not the legacy theme path.
+  if (destination.kind === 'franchise') {
+    if (getBrowsableMovieFranchises([option]).length !== 1) return null;
+    return {
+      category: category.id,
+      type: 'Franchise',
+      topic: option.name,
+      collectionOptionId: option.id,
+      title: getMovieFranchiseListTitle(option.name),
+    };
   }
 
   if (destination.kind === 'type') {

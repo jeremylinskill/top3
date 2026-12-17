@@ -1,3 +1,4 @@
+import { getDiscoveryFranchiseParams } from '@/services/movie-franchise-discovery';
 import { refreshMusicianEditorialInPosts } from '@/services/post-service';
 import ActionSheet, {
   ActionSheetAction,
@@ -370,12 +371,15 @@ export default function PublishedTop3Screen() {
       params: {
         collectionScope: 'specific',
         category: currentPost.collection.category,
-        topic: normalizeTopic(
+        topic: getDiscoveryFranchiseParams(currentPost.collection).collectionOptionId
+          ? currentPost.collection.topic ?? 'general'
+          : normalizeTopic(
           currentPost.collection.topic
         ),
         ...(currentPost.collection.type
           ? { type: currentPost.collection.type }
           : {}),
+        ...getDiscoveryFranchiseParams(currentPost.collection),
       },
     });
   }

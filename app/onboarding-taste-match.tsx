@@ -12,6 +12,7 @@ import {
   getCachedCollectionOptionSuggestions,
 } from '@/services/collection-option-service';
 import { Top3Item } from '@/types/top3-item';
+import { isMovieFranchiseSelection } from '@/services/movie-franchise-eligibility';
 import { TEXT_STYLES } from '@/constants/typography';
 import { useTop3 } from '@/context/top3-context';
 import { useAppColors } from '@/hooks/use-app-colors';
@@ -111,6 +112,8 @@ export default function OnboardingTasteMatchScreen() {
     ? getOptionById(optionId)
     : undefined;
 
+  const isFranchise = isMovieFranchiseSelection(optionId, selectedOption);
+
   const specificListName =
     selectedOption?.name?.trim() ||
     activeCollection?.topic?.trim() ||
@@ -136,6 +139,7 @@ export default function OnboardingTasteMatchScreen() {
     activeCollection?.topic ?? '',
     activeCollection?.type ?? '',
     activeCollection?.themeId ?? '',
+    isFranchise ? selectedOption?.providerConfig ?? null : null,
   ]);
 
   const [resolvedDemoSuggestions, setResolvedDemoSuggestions] = useState<{
@@ -159,6 +163,18 @@ export default function OnboardingTasteMatchScreen() {
     };
 
     async function loadExamples() {
+      if (isFranchise) {
+        // A franchise example must never come from general or cached theme data.
+        if (selectedOption?.kind !== 'franchise') { accept([]); return; }
+        try {
+          accept(await getPopularSuggestionsByCategory(categoryId, undefined, 20,
+            undefined, selectedOption, true));
+        } catch (error) {
+          accept([]);
+          if (__DEV__) console.log('Could not load franchise Taste Match examples:', error);
+        }
+        return;
+      }
       // Use the SAME option-specific suggestions as the main Search screen.
       // The option ID is the identity; the name alone is not reliable.
       if (optionId) {
@@ -251,6 +267,7 @@ export default function OnboardingTasteMatchScreen() {
     activeCollection?.type,
     exampleSelectionKey,
     isSpecializedList,
+    isFranchise,
     optionId,
     selectedOption,
     specificListName,

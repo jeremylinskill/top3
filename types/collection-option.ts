@@ -3,7 +3,8 @@ import { Top3Item } from '@/types/top3-item';
 
 export type CollectionOptionKind =
   | 'type'
-  | 'theme';
+  | 'theme'
+  | 'franchise';
 
 export type TmdbDiscoverProviderConfig = {
   primaryReleaseDateGte?: string;

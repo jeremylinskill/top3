@@ -2,6 +2,7 @@ import type { CollectionOption } from '@/types/collection-option';
 import type { SavedItem } from '@/lib/supabase/saved-items';
 import { getSearchProvider } from '@/providers/search';
 import { checkSavedBookType } from '@/providers/book-types';
+import { verifyFranchiseMovie } from '@/services/movie-franchise-eligibility';
 
 export type Eligibility = 'match' | 'no-match' | 'unknown';
 
@@ -39,6 +40,10 @@ export async function verifySavedEligibility(
   topic: string | undefined,
   signal?: AbortSignal
 ): Promise<Eligibility> {
+  if (collectionOption?.kind === 'franchise') {
+    if (saved.category !== 'movies') return 'no-match';
+    return verifyFranchiseMovie(saved.item, collectionOption);
+  }
   if (collectionOption?.kind === 'theme') return 'match';
   const isType = collectionOption?.kind === 'type';
   const chosenTopic = topic?.trim() ?? '';

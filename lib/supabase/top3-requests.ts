@@ -7,7 +7,7 @@ export type Top3Request = {
   requester_user_id: string;
   recipient_user_id: string;
   category_id: string;
-  destination_kind: 'overall' | 'type' | 'theme' | 'genre';
+  destination_kind: 'overall' | 'type' | 'theme' | 'genre' | 'franchise';
   option_id: string | null;
   topic_label: string;
   status: 'pending' | 'fulfilled' | 'dismissed';
@@ -19,6 +19,9 @@ export async function sendTop3Request(
   recipientUserId: string,
   destination: NotificationDestination
 ): Promise<void> {
+  if (destination.kind === 'franchise') {
+    throw new Error('Franchise requests are not available yet.');
+  }
   const label = destination.kind === 'genre'
     ? resolveDestinationGenre(destination)?.name
     : null;

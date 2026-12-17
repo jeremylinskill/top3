@@ -1,3 +1,4 @@
+import { getDiscoveryFranchiseId, getDiscoveryTopicKey, getDiscoveryFranchiseParams } from '@/services/movie-franchise-discovery';
 import AppText from '@/components/app-text';
 import DiscoverListCard from '@/components/discover-list-card';
 import PrimaryButton from '@/components/primary-button';
@@ -85,6 +86,7 @@ type DiscoverTopic = {
   categoryName: string;
   categoryIcon: string;
   topic: string;
+  collectionOptionId?: string;
   listCount: number;
 };
 
@@ -94,8 +96,10 @@ type MatchingCollection = {
   categoryName: string;
   categoryIcon: string;
   topic: string;
+  collectionOptionId?: string;
   title: string;
   matchingListCount: number;
+  franchiseTitleMatches?: boolean;
 };
 
 type DiscoverBrowseMode = 'people' | 'trending';
@@ -569,7 +573,7 @@ export default function DiscoverScreen() {
       }
 
       const topicId =
-        `${categoryId}:${normalizedTopic}`;
+        getDiscoveryTopicKey(post.collection, normalizedTopic);
 
       const existingTopic =
         topicMap.get(topicId);
@@ -584,7 +588,8 @@ export default function DiscoverScreen() {
         categoryId: category.id,
         categoryName: category.name,
         categoryIcon: category.icon,
-        topic: formatTopicLabel(rawTopic),
+        topic: getDiscoveryFranchiseId(post.collection) ? rawTopic : formatTopicLabel(rawTopic),
+        collectionOptionId: getDiscoveryFranchiseId(post.collection),
         listCount: 1,
       });
     });
@@ -673,6 +678,7 @@ export default function DiscoverScreen() {
 
         const existingTopic = allTopics.find(
           (topic) =>
+            !topic.collectionOptionId &&
             normalizeValue(topic.categoryId) ===
               normalizeValue(
                 featuredTopic.categoryId
@@ -987,13 +993,16 @@ export default function DiscoverScreen() {
         ) || 'general';
 
       const collectionId =
-        `${categoryId}:${normalizedTopic}`;
+        getDiscoveryTopicKey(post.collection, normalizedTopic);
 
       const existingCollection =
         collectionMap.get(collectionId);
 
       if (existingCollection) {
         existingCollection.matchingListCount += 1;
+        if (existingCollection.collectionOptionId && collectionTitleMatches) {
+          existingCollection.franchiseTitleMatches = true;
+        }
         return;
       }
 
@@ -1002,9 +1011,11 @@ export default function DiscoverScreen() {
         categoryId: category.id,
         categoryName: category.name,
         categoryIcon: category.icon,
-        topic: normalizedTopic,
+        topic: getDiscoveryFranchiseId(post.collection) ? post.collection.topic?.trim() || normalizedTopic : normalizedTopic,
+        collectionOptionId: getDiscoveryFranchiseId(post.collection),
         title: post.collection.title,
         matchingListCount: 1,
+        franchiseTitleMatches: Boolean(getDiscoveryFranchiseId(post.collection) && collectionTitleMatches),
       });
     });
 
@@ -1223,7 +1234,8 @@ export default function DiscoverScreen() {
       pathname: '/category-feed',
       params: {
         category: topic.categoryId,
-        topic: normalizeValue(topic.topic),
+        topic: topic.collectionOptionId ? topic.topic : normalizeValue(topic.topic),
+        ...getDiscoveryFranchiseParams({ category: topic.categoryId, collectionOptionId: topic.collectionOptionId }),
       },
     });
   }
@@ -1331,7 +1343,8 @@ export default function DiscoverScreen() {
       params: {
         category: collection.categoryId,
         topic: collection.topic,
-        itemQuery: searchQuery.trim(),
+        ...getDiscoveryFranchiseParams({ category: collection.categoryId, collectionOptionId: collection.collectionOptionId }),
+        ...(collection.franchiseTitleMatches ? {} : { itemQuery: searchQuery.trim() }),
       },
     });
   }
@@ -1626,16 +1639,19 @@ export default function DiscoverScreen() {
               </View>
             ) : null}
 
-            {filteredTopics.length > 0 ? (
-              <View style={styles.resultSection}>
+            {[
+              { title: 'Genres', topics: filteredTopics.filter(topic => !topic.collectionOptionId) },
+              { title: 'Franchises', topics: filteredTopics.filter(topic => Boolean(topic.collectionOptionId)) },
+            ].map(section => section.topics.length > 0 ? (
+              <View key={section.title} style={styles.resultSection}>
                 <AppText
                   variant="sectionTitle"
                   style={styles.sectionTitle}>
-                  Genres
+                  {section.title}
                 </AppText>
 
                 <View style={styles.topicList}>
-                  {filteredTopics.map(
+                  {section.topics.map(
                     (topic) => (
                       <DiscoverListCard
                         key={topic.id}
@@ -1653,7 +1669,7 @@ export default function DiscoverScreen() {
                   )}
                 </View>
               </View>
-            ) : null}
+            ) : null)}
 
             {displayedMatchingCollections.length > 0 ? (
               <View style={styles.resultSection}>

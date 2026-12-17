@@ -1,3 +1,4 @@
+import { matchesDiscoveryFranchise } from '@/services/movie-franchise-discovery';
 import { refreshMusicianEditorialInPosts } from '@/services/post-service';
 import ActionSheet, {
   ActionSheetAction,
@@ -170,6 +171,7 @@ export default function CategoryFeedScreen() {
     topic?: string | string[];
     type?: string | string[];
     collectionScope?: string | string[];
+    collectionOptionId?: string | string[];
     itemQuery?: string | string[];
     itemId?: string | string[];
     view?: string | string[];
@@ -217,6 +219,9 @@ export default function CategoryFeedScreen() {
   )
     ? params.audience[0]
     : params.audience;
+
+  const franchiseId = normalizeValue(Array.isArray(params.collectionOptionId)
+    ? params.collectionOptionId[0] : params.collectionOptionId);
 
   const normalizedTopic =
     normalizeValue(topicParam) || 'general';
@@ -505,6 +510,8 @@ if (isMounted) {
           return false;
         }
 
+        if (!matchesDiscoveryFranchise(post.collection, franchiseId)) return false;
+
         if (
           (normalizedType || isSpecificCollection) &&
           normalizeValue(post.collection.type) !==
@@ -575,6 +582,7 @@ if (isMounted) {
     categoryId,
     normalizedTopic,
     normalizedType,
+    franchiseId,
     isSpecificCollection,
     normalizedItemId,
     normalizedItemQuery,
@@ -655,7 +663,7 @@ if (isMounted) {
       const rankingScope = isSpecificCollection ? 'specific' : 'all';
       const postId =
         `community-${normalizedCategory}-${rankingType}-${rankingScope}-` +
-        `${normalizedTopic}${queryKey}`;
+        `${franchiseId || normalizedTopic}${queryKey}`;
 
       const items: Post['collection']['items'] =
         [
@@ -671,7 +679,7 @@ if (isMounted) {
           : `${
               category?.name ??
               overallResult.category
-            } • ${formatTopicLabel(
+            } • ${franchiseId ? topicParam ?? normalizedTopic : formatTopicLabel(
               topicParam ?? normalizedTopic
             )}`;
 
@@ -706,6 +714,7 @@ if (isMounted) {
       normalizedTopic,
       normalizedItemQuery,
       normalizedType,
+      franchiseId,
       isSpecificCollection,
       topicParam,
     ]
@@ -792,11 +801,12 @@ if (isMounted) {
       params: {
         category: categoryId,
         ...(typeParam ? { type: typeParam } : {}),
+        ...(franchiseId ? { collectionOptionId: franchiseId } : {}),
         ...(isSpecificCollection
           ? { collectionScope: 'specific' }
           : {}),
         ...(normalizedTopic !== 'general'
-          ? { topic: normalizedTopic }
+          ? { topic: franchiseId ? topicParam ?? normalizedTopic : normalizedTopic }
           : {}),
         itemId: item.id,
         itemQuery: item.title,
@@ -1491,8 +1501,9 @@ if (isMounted) {
       topic:
         normalizedTopic === 'general'
           ? undefined
-          : normalizedTopic,
+          : franchiseId ? topicParam ?? normalizedTopic : normalizedTopic,
       title: overallTitle,
+      ...(franchiseId ? { collectionOptionId: franchiseId } : {}),
       source: 'overall',
     });
   }
@@ -1596,7 +1607,7 @@ if (isMounted) {
     normalizedTopic !== 'general';
 
   const topicLabel = isTopicFeed
-    ? formatTopicLabel(
+    ? franchiseId ? topicParam ?? normalizedTopic : formatTopicLabel(
         topicParam ?? normalizedTopic
       )
     : null;

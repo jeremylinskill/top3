@@ -1,3 +1,4 @@
+import { getDiscoveryFranchiseId, getDiscoveryTopicKey } from '@/services/movie-franchise-discovery';
 import { TOP3_CATEGORIES } from '@/constants/top3-categories';
 import type { CollectionOption } from '@/types/collection-option';
 import { Post } from '@/types/post';
@@ -18,6 +19,7 @@ export type TrendingTopic = {
   categoryName: string;
   categoryIcon: string;
   topic: string;
+  collectionOptionId?: string;
   listCount: number;
 };
 
@@ -183,7 +185,7 @@ export function getTrendingTopics(
     }
 
     const topicId =
-      `${categoryId}:${normalizedTopic}`;
+      getDiscoveryTopicKey(post.collection, normalizedTopic);
 
     const existingTopic =
       topicMap.get(topicId);
@@ -198,7 +200,8 @@ export function getTrendingTopics(
       categoryId: category.id,
       categoryName: category.name,
       categoryIcon: category.icon,
-      topic: formatTopicLabel(rawTopic),
+      topic: getDiscoveryFranchiseId(post.collection) ? rawTopic : formatTopicLabel(rawTopic),
+      collectionOptionId: getDiscoveryFranchiseId(post.collection),
       listCount: 1,
     });
   });

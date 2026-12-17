@@ -21,7 +21,7 @@ type CampaignAnnouncementRow = {
 
 export type Top3RequestNotificationDetails = {
   categoryId: string;
-  destinationKind: 'overall' | 'type' | 'theme' | 'genre';
+  destinationKind: 'overall' | 'type' | 'theme' | 'genre' | 'franchise';
   optionId: string | null;
   topicLabel: string | null;
   status: 'pending' | 'fulfilled' | 'dismissed';

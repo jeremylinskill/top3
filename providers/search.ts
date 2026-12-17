@@ -6,6 +6,9 @@ import {
   TmdbDiscoverProviderConfig,
 } from '@/types/collection-option';
 import { Top3Item } from '@/types/top3-item';
+import { fetchCollectionOptionSuggestions } from '@/services/collection-option-service';
+import { getAllowedFranchiseMovieIds, filterFranchiseMovies } from '@/services/movie-franchise-eligibility';
+import { searchFranchiseCatalogue } from '@/services/movie-franchise-catalogue';
 
 import {
   getPopularBooks,
@@ -209,10 +212,37 @@ function getTmdbDiscoverProviderConfig(
   };
 }
 
+// The curated catalogue supplies metadata; allowedMovieIds is authoritative.
+// Never fall back to unrestricted movie search for a franchise.
+async function loadFranchiseCatalogue(
+  option: CollectionOption,
+  signal?: AbortSignal
+): Promise<Top3Item[]> {
+  if (signal?.aborted) throw new Error('Franchise catalogue request cancelled.');
+  const allowed = getAllowedFranchiseMovieIds(option);
+  if (!allowed) throw new Error('Franchise membership is unavailable.');
+  const rows = await fetchCollectionOptionSuggestions(option.id);
+  if (signal?.aborted) throw new Error('Franchise catalogue request cancelled.');
+  const movies = filterFranchiseMovies(rows.map(row => row.item), option);
+  if (movies.length !== allowed.length) {
+    throw new Error('Franchise movie catalogue is incomplete.');
+  }
+  // Match the normal TMDB movie provider's year subtitle convention.
+  return movies.map(movie => ({ ...movie, subtitle: movie.subtitle || movie.releaseYear }));
+}
+
 export function getSearchProvider(
   categoryId: string,
   collectionOption?: CollectionOption
 ): SearchProvider | undefined {
+  if (collectionOption?.kind === 'franchise') {
+    return async (query, _topic, signal) => {
+      if (!query.trim()) return [];
+      if (categoryId !== 'movies') return [];
+      const catalogue = await loadFranchiseCatalogue(collectionOption, signal);
+      return searchFranchiseCatalogue(catalogue, query);
+    };
+  }
   const musicianRole =
     getMusicianRole(
       collectionOption
@@ -406,6 +436,11 @@ export async function getPopularSuggestionsByCategory(
   collectionOption?: CollectionOption,
   skipBookArtwork = false
 ): Promise<Top3Item[]> {
+  if (collectionOption?.kind === 'franchise') {
+    if (categoryId !== 'movies') return [];
+    const catalogue = await loadFranchiseCatalogue(collectionOption, signal);
+    return catalogue.slice(0, Math.max(0, limit));
+  }
   const musicianRole =
     getMusicianRole(
       collectionOption

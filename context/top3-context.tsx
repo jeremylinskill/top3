@@ -12,6 +12,7 @@ import { subscribeToTableChanges } from '@/lib/supabase/realtime';
 import { Post } from '@/types/post';
 import { Top3Item } from '@/types/top3-item';
 import { Top3List } from '@/types/top3-list';
+import { matchesFranchiseCollectionIdentity } from '@/services/movie-franchise-eligibility';
 import {
   createContext,
   ReactNode,
@@ -446,6 +447,9 @@ export function Top3Provider({
         list.collectionOptionId
           ?.trim()
           .toLowerCase();
+
+      const franchiseMatch = matchesFranchiseCollectionIdentity(normalizedCollectionOptionId, existingCollectionOptionId);
+      if (franchiseMatch !== undefined) return franchiseMatch;
 
       if (
         normalizedCollectionOptionId &&

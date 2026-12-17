@@ -1,3 +1,4 @@
+import AdminMovieFranchiseManager from '@/components/admin-movie-franchise-manager';
 import AppText from '@/components/app-text';
 import ActionSheet, { type ActionSheetAction } from '@/components/action-sheet';
 import { RADIUS } from '@/constants/radius';
@@ -1709,6 +1710,7 @@ export default function AdminListIdeasScreen() {
             </AppText>
             <PrimaryButton title="Add Movie Theme" onPress={() => begin({ kind: 'new' }, { ...EMPTY })}
               disabled={working || loading || refreshing} />
+            <AdminMovieFranchiseManager />
           </>
         ) : (editing.kind === 'curated' || editing.kind === 'new_curated' || editing.kind === 'curated_draft') ? (
           <>

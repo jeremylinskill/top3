@@ -1,5 +1,6 @@
 import { useAppColors } from '@/hooks/use-app-colors';
 import { Top3List } from '@/types/top3-list';
+import { formatCollectionDisplayTitle } from '@/utils/build-collection-title';
 import {
   StyleSheet,
   Text,
@@ -28,7 +29,7 @@ export default function CollectionCard({
           styles.title,
           { color: colors.text },
         ]}>
-        {list.title}
+        {formatCollectionDisplayTitle(list.title)}
       </Text>
 
       <View style={styles.items}>
