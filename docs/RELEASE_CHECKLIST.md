@@ -1,7 +1,15 @@
 # Top 3 — Release Checklist
 
+<!-- top3-release-2026-12-16 -->
+## Current Production release — December 16, 2026
+
+Production runtime `1.2.0`, Git tag `production-2026-12-16` at `0ea4e893367439dcbe7a6500bb231649139d2eee`, EAS update group `90e30dd1-4ba6-4fed-80b3-3741119e9b54`. Both mobile updates published and verified; owner confirmed live franchise functionality. James Bond (25), MCU (38), and Star Wars (13) are active. Four database migrations and the separate 76-movie import completed. Franchise request sending remains disabled. Legacy-client compatibility, dynamic preview artwork and dependency remediation remain outstanding.
+
+See [December 16 release record](PRODUCTION_RELEASE_2026-12-16.md). Prior release sections are historical.
+<!-- /top3-release-2026-12-16 -->
+
 <!-- top3-release-2026-12-13 -->
-## Current Production release — December 13, 2026
+## Historical Production release — December 13, 2026
 
 - App runtime 1.2.0; Production Git commit `bfd033774ddd307ba15a14fe8d84017bc57f86cf`; annotated tag `production-2026-12-13`.
 - EAS Production channel/branch; update group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; iOS `01a27146-58dd-7f5c-94d5-b94e219c3940`; Android `01a27146-58dd-73db-9842-ba87d7d55414`.

@@ -1,11 +1,30 @@
 # Top 3 — Production Release Procedure
 
+<!-- top3-release-2026-12-16 -->
+## Current operational checkpoint — December 16, 2026
+
+Production runtime `1.2.0`, Git tag `production-2026-12-16` at `0ea4e893367439dcbe7a6500bb231649139d2eee`, EAS update group `90e30dd1-4ba6-4fed-80b3-3741119e9b54`. Both mobile updates published and verified; owner confirmed live franchise functionality. James Bond (25), MCU (38), and Star Wars (13) are active. Four database migrations and the separate 76-movie import completed. Franchise request sending remains disabled. Legacy-client compatibility, dynamic preview artwork and dependency remediation remain outstanding.
+
+Keep the December 12 and December 13 recovery tags intact. Re-read the live EAS channel and confirm the actual baseline before every new approved release. The following is a validation-only example for the next release:
+
+```bash
+bash scripts/production-deploy.sh \
+  production-2026-12-16 \
+  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
+  1.2.0 \
+  "Approved release description" \
+  --validate
+```
+
+Publication, native builds, database changes and rollback require their own approvals. See [December 16 release record](PRODUCTION_RELEASE_2026-12-16.md) for exact IDs, safeguards and limitations. All earlier release checkpoint sections below are historical.
+<!-- /top3-release-2026-12-16 -->
+
 <!-- top3-release-2026-12-13 -->
-## Current operational checkpoint — December 13, 2026
+## Historical operational checkpoint — December 13, 2026
 
 The protected branch rules, required GitHub Production checks, integrated validation and interactive publishing path were exercised successfully in PRs #1/#2 and the December 13 release. The earlier implementation-checkpoint language below is historical.
 
-Current deployed tag: `production-2026-12-13`; EAS group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; runtime `1.2.0`. Keep the December 12 tag intact. For the next approved release, re-read the live channel and confirm the actual baseline; do not assume this record stays current.
+Previously deployed tag: `production-2026-12-13`; EAS group `4fe0504d-7107-48d2-94ab-e5dace542f5f`; runtime `1.2.0`. Keep the December 12 tag intact. For the next approved release, re-read the live channel and confirm the actual baseline; do not assume this record stays current.
 
 ```bash
 bash scripts/production-deploy.sh \
@@ -38,7 +57,7 @@ Established: December 12, 2026
 - Never automatically submit or publish native builds to app stores.
 - Never incur additional build or service charges without approval.
 
-## Current deployed baseline
+## Historical recovery baseline — December 12, 2026
 
 Recovery release: December 12, 2026 (Toronto local date)
 
@@ -113,8 +132,8 @@ Never overwrite Production with Development data.
 Run from the clean, synchronized production branch.
 
 bash scripts/production-deploy.sh \
-  production-2026-12-12 \
-  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  production-2026-12-16 \
+  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
   1.2.0 \
   "Approved release description" \
   --validate
@@ -132,15 +151,15 @@ The OTA procedure targets the existing deployed runtime.
 iOS:
 
 npm run build:ios:production -- \
-  production-2026-12-12 \
-  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  production-2026-12-16 \
+  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
   1.2.0 1.2.0 --validate
 
 Android:
 
 npm run build:android:production -- \
-  production-2026-12-12 \
-  0010d3d6-de7b-4dc2-94e4-7224a6250cd5 \
+  production-2026-12-16 \
+  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
   1.2.0 1.2.0 --validate
 
 The two version arguments represent the currently deployed

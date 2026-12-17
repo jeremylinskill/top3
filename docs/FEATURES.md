@@ -1,5 +1,11 @@
 # Top3 Feature Inventory
 
+<!-- top3-release-2026-12-16 -->
+## Production feature update — December 16, 2026
+
+Movie franchise rankings are live: James Bond (25 movies), Marvel Cinematic Universe (38), Star Wars (13). Create and Discover support franchises, with eligibility enforcement, community rankings, external list sharing and an administrator catalogue editor. Franchise request sending and franchise-specific campaigns are deferred. See [release record](PRODUCTION_RELEASE_2026-12-16.md).
+<!-- /top3-release-2026-12-16 -->
+
 Document Version: 1.6
 Status: Active Development
 Owner: Jeremy Linskill

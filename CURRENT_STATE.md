@@ -1,3 +1,11 @@
+<!-- top3-release-2026-12-16 -->
+## Current Production checkpoint — December 16, 2026
+
+Production runtime `1.2.0`, Git tag `production-2026-12-16` at `0ea4e893367439dcbe7a6500bb231649139d2eee`, EAS update group `90e30dd1-4ba6-4fed-80b3-3741119e9b54`. Both mobile updates published and verified; owner confirmed live franchise functionality. James Bond (25), MCU (38), and Star Wars (13) are active. Four database migrations and the separate 76-movie import completed. Franchise request sending remains disabled. Legacy-client compatibility, dynamic preview artwork and dependency remediation remain outstanding.
+
+See [release record](docs/PRODUCTION_RELEASE_2026-12-16.md). Older checkpoint details below are historical where superseded.
+<!-- /top3-release-2026-12-16 -->
+
 <!-- top3-release-2026-12-13 -->
 ## Current Production release — December 13, 2026
 

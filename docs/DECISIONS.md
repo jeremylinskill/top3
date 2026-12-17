@@ -1,5 +1,11 @@
 # Product Decisions
 
+<!-- top3-release-2026-12-16 -->
+## December 16 — Movie franchise collection options
+
+Franchises use a distinct movie-only collection option kind with curated TMDB membership rather than inferred keyword membership. Administrators can add eligible movies and activate or deactivate options; existing membership cannot be removed through the initial editor. Existing rankings are protected on deactivation. New franchise request sending remains disabled pending a separate release decision. See [release record](PRODUCTION_RELEASE_2026-12-16.md).
+<!-- /top3-release-2026-12-16 -->
+
 <!-- top3-release-2026-12-13 -->
 ## December 13 — External sharing and Production release isolation
 
