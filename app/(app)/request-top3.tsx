@@ -54,7 +54,7 @@ export default function RequestTop3Screen() {
   const destination: NotificationDestination | null = validCategory
     ? kind === 'overall'
       ? { categoryId: categoryId as NotificationDestination['categoryId'], kind }
-      : (kind === 'type' || kind === 'theme' || kind === 'genre') && optionId
+      : (kind === 'type' || kind === 'theme' || kind === 'genre' || kind === 'franchise') && optionId
         ? { categoryId: categoryId as NotificationDestination['categoryId'], kind, optionId }
         : null
     : null;

@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { isNotificationGenre } from "../_shared/notification-genres.ts";
+import { CAMPAIGN_OPTION_FIELDS, isAvailableFranchiseCampaignOption } from "../_shared/franchise-campaign-destination.ts";
 import { withSupabase } from "@supabase/server";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@^2";
 
@@ -31,7 +32,7 @@ type CampaignHistoryDatabase = {
           title: string;
           message: string;
           category_id: string;
-          destination_kind: "overall" | "type" | "theme" | "genre";
+          destination_kind: "overall" | "type" | "theme" | "genre" | "franchise";
           option_id?: string | null;
           audience: "test";
           status: "sending";
@@ -191,7 +192,7 @@ export default {
       const validDestination =
         kind === "overall"
           ? optionId === undefined
-          : ((kind === "type" || kind === "theme") && validOptionId) ||
+          : ((kind === "type" || kind === "theme" || kind === "franchise") && validOptionId) ||
             (kind === "genre" && isNotificationGenre(categoryId, optionId));
 
       if (
@@ -216,7 +217,7 @@ export default {
         | { categoryId: string; kind: "overall" }
         | {
             categoryId: string;
-            kind: "type" | "theme" | "genre";
+            kind: "type" | "theme" | "genre" | "franchise";
             optionId: string;
           };
 
@@ -227,7 +228,7 @@ export default {
         };
       } else {
         const cleanOptionId = optionId as string;
-        const cleanKind = kind as "type" | "theme" | "genre";
+        const cleanKind = kind as "type" | "theme" | "genre" | "franchise";
 
         if (cleanKind === 'genre') {
           cleanDestination = { categoryId: categoryId as string, kind: 'genre', optionId: cleanOptionId };
@@ -237,7 +238,7 @@ export default {
             error: optionError,
           } = await ctx.supabaseAdmin
             .from("collection_options")
-            .select("id")
+            .select(CAMPAIGN_OPTION_FIELDS)
             .eq("id", cleanOptionId)
             .eq("category_id", categoryId as string)
             .eq("kind", cleanKind)
@@ -256,7 +257,7 @@ export default {
             );
           }
 
-          if (!matchedOption) {
+          if (!matchedOption || (cleanKind === "franchise" && !isAvailableFranchiseCampaignOption(matchedOption))) {
             return Response.json(
               { error: "Destination is not available." },
               { status: 400 }

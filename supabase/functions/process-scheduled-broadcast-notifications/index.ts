@@ -3,6 +3,7 @@
 // claims flag) are all configured. Does not affect scheduled test worker.
 import { createClient } from "npm:@supabase/supabase-js@^2";
 import { isNotificationGenre } from "../_shared/notification-genres.ts";
+import { CAMPAIGN_OPTION_FIELDS, isAvailableFranchiseCampaignOption } from "../_shared/franchise-campaign-destination.ts";
 
 const SECRET_HEADER = "x-scheduled-broadcast-worker-secret";
 const CAMPAIGN_HEADER = "x-scheduled-broadcast-campaign-id";
@@ -16,7 +17,7 @@ type Recipient = { id: string; user_id: string; expo_push_token: string };
 type DeliveryMode = "canary" | "full";
 type Destination =
   | { categoryId: string; kind: "overall" }
-  | { categoryId: string; kind: "type" | "theme" | "genre"; optionId: string };
+  | { categoryId: string; kind: "type" | "theme" | "genre" | "franchise"; optionId: string };
 
 type Campaign = {
   id: string; created_by: string | null; audience: string; status: string;
@@ -99,14 +100,14 @@ async function verifyCampaign(client: AdminClient, id: string):
       categoryId: campaign.category_id, kind: "genre", optionId: campaign.option_id as string,
     } };
   }
-  if ((campaign.destination_kind === "type" || campaign.destination_kind === "theme") &&
+  if ((campaign.destination_kind === "type" || campaign.destination_kind === "theme" || campaign.destination_kind === "franchise") &&
       campaign.option_id) {
     const { data: option, error: optionError } = await client.from("collection_options")
-      .select("id").eq("id", campaign.option_id)
+      .select(CAMPAIGN_OPTION_FIELDS).eq("id", campaign.option_id)
       .eq("category_id", campaign.category_id)
       .eq("kind", campaign.destination_kind)
       .eq("active", true).maybeSingle();
-    if (!optionError && option) {
+    if (!optionError && option && (campaign.destination_kind !== "franchise" || isAvailableFranchiseCampaignOption(option))) {
       return { campaign, destination: {
         categoryId: campaign.category_id, kind: campaign.destination_kind,
         optionId: campaign.option_id,

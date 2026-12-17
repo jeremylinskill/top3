@@ -22,7 +22,7 @@ export default function Top3RequestDestination() {
   const openedRequestRef = useRef<string | null>(null);
   const colors = useAppColors();
   const { user } = useAuth();
-  const { options } = useCollectionOptions();
+  const { options, hasLoadedOptions } = useCollectionOptions();
   const { lists, startListWithoutSaving, selectList,
     isCollectionsLoaded, hasCollectionsLoadError } = useTop3();
   const [requests, setRequests] = useState<Top3Request[]>([]);
@@ -121,12 +121,13 @@ export default function Top3RequestDestination() {
       router.replace('/notifications');
       return;
     }
+    if (target.destination_kind === 'franchise' && !hasLoadedOptions && !match(target).input) return;
     if (!match(target).input &&
         (target.destination_kind === 'type' || target.destination_kind === 'theme') &&
         options.length === 0) return;
     openedRequestRef.current = targetRequestId;
     void respond(target);
-  }, [targetRequestId, loading, isCollectionsLoaded, hasCollectionsLoadError, requests, options, lists]);
+  }, [targetRequestId, loading, isCollectionsLoaded, hasCollectionsLoadError, requests, options, lists, hasLoadedOptions]);
 
   return <SafeAreaView edges={['left','right']}
     style={{flex:1, backgroundColor:colors.background, justifyContent:'center'}}>

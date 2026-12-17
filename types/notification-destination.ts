@@ -1,3 +1,4 @@
+import { getBrowsableMovieFranchises } from '@/services/movie-franchise-eligibility';
 import { TOP3_CATEGORIES, type CategoryId, type Top3Topic } from '@/constants/top3-categories';
 import type {
   CollectionOption,
@@ -54,7 +55,26 @@ export function resolveDestinationOption(
         option.active &&
         option.id === destination.optionId &&
         option.categoryId === destination.categoryId &&
-        option.kind === destination.kind
+        option.kind === destination.kind &&
+        (destination.kind !== 'franchise' || getBrowsableMovieFranchises([option]).length === 1)
     ) ?? null
   );
+}
+
+/** Untrusted campaign payloads and stored announcement destinations share this parser. */
+export function parseCampaignDestination(value: unknown): NotificationDestination | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { categoryId, kind, optionId } = value as Record<string, unknown>;
+  const category = TOP3_CATEGORIES.find(item => item.id === categoryId);
+  if (!category) return null;
+  if (kind === 'overall' && (optionId === undefined || optionId === null)) {
+    return { categoryId: category.id, kind };
+  }
+  if ((kind === 'type' || kind === 'theme' || kind === 'genre' || kind === 'franchise') &&
+      typeof optionId === 'string' && optionId.trim().length > 0) {
+    if (kind === 'franchise' && (category.id !== 'movies' ||
+        !/^movies-franchise-[a-z0-9]+(-[a-z0-9]+)*$/.test(optionId) || optionId.length > 100)) return null;
+    return { categoryId: category.id, kind, optionId };
+  }
+  return null;
 }

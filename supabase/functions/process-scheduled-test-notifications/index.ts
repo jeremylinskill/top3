@@ -3,6 +3,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@^2";
 import { isNotificationGenre } from "../_shared/notification-genres.ts";
+import { CAMPAIGN_OPTION_FIELDS, isAvailableFranchiseCampaignOption } from "../_shared/franchise-campaign-destination.ts";
 
 const WORKER_SECRET_NAME = "SCHEDULED_TEST_WORKER_SECRET";
 const WORKER_SECRET_HEADER = "x-scheduled-test-worker-secret";
@@ -102,7 +103,7 @@ type TestDestination =
   | { categoryId: string; kind: "overall" }
   | {
       categoryId: string;
-      kind: "type" | "theme" | "genre";
+      kind: "type" | "theme" | "genre" | "franchise";
       optionId: string;
     };
 
@@ -244,14 +245,14 @@ async function verifyClaimedTestDelivery(
     };
   } else if (
     (campaign.destination_kind === "type" ||
-      campaign.destination_kind === "theme") &&
+      campaign.destination_kind === "theme" || campaign.destination_kind === "franchise") &&
     typeof campaign.option_id === "string" &&
     /^[a-zA-Z0-9_-]{1,128}$/.test(campaign.option_id)
   ) {
     const { data: option, error: optionError } =
       await client
         .from("collection_options")
-        .select("id")
+        .select(CAMPAIGN_OPTION_FIELDS)
         .eq("id", campaign.option_id)
         .eq("category_id", campaign.category_id)
         .eq("kind", campaign.destination_kind)
@@ -264,7 +265,7 @@ async function verifyClaimedTestDelivery(
       );
     }
 
-    if (!option) {
+    if (!option || (campaign.destination_kind === "franchise" && !isAvailableFranchiseCampaignOption(option))) {
       return {
         ok: false,
         reason: "Notification destination is no longer available.",

@@ -14,8 +14,8 @@ import UserAvatar from '@/components/user-avatar';
 import { useBlock } from '@/context/block-context';
 import { useTop3 } from '@/context/top3-context';
 import { useCollectionOptions } from '@/context/collection-options-context';
-import { TOP3_CATEGORIES, type CategoryId } from '@/constants/top3-categories';
-import type { NotificationDestination } from '@/types/notification-destination';
+import { parseCampaignDestination } from '@/types/notification-destination';
+import { matchesFranchiseCollectionIdentity } from '@/services/movie-franchise-eligibility';
 import { resolveNotificationCollection } from '@/utils/resolve-notification-collection';
 import { getTop3RequestNotificationTitle, getTop3RequestMessageParts } from '@/supabase/functions/_shared/top3-request-notification-copy';
 import { getFulfilledTop3RequestMessage } from '@/supabase/functions/_shared/top3-request-fulfilled-copy';
@@ -527,24 +527,15 @@ export default function NotificationsScreen() {
           });
           return;
         }
-        const category = TOP3_CATEGORIES.find(item =>
-          item.id === announcement.categoryId);
-        const kind = announcement.destinationKind;
-        const optionId = announcement.optionId;
-        if (!category || !(
-          (kind === 'overall' && !optionId) ||
-          ((kind === 'type' || kind === 'theme' || kind === 'genre') && optionId)
-        )) {
-          setNotificationError({
-            title: 'Destination Unavailable',
-            message: 'This Top 3 destination is no longer available.',
-          });
+        const destination = parseCampaignDestination({
+          categoryId: announcement.categoryId,
+          kind: announcement.destinationKind,
+          optionId: announcement.optionId,
+        });
+        if (!destination) {
+          setNotificationError({ title: 'Destination Unavailable', message: 'This Top 3 destination is no longer available.' });
           return;
         }
-        const destination: NotificationDestination = kind === 'overall'
-          ? { categoryId: category.id as CategoryId, kind: 'overall' }
-          : { categoryId: category.id as CategoryId,
-              kind: kind as 'type' | 'theme' | 'genre', optionId: optionId! };
         const input = resolveNotificationCollection(destination, options, { includePodcasts: true });
         if (!input) {
           setNotificationError({
@@ -561,6 +552,8 @@ export default function NotificationsScreen() {
           };
           const matching = lists.filter(list => {
             if (normalize(list.category) !== normalize(input.category)) return false;
+            const franchiseMatch = matchesFranchiseCollectionIdentity(list.collectionOptionId, input.collectionOptionId);
+            if (franchiseMatch !== undefined) return franchiseMatch;
             if (input.collectionOptionId && list.collectionOptionId) {
               return normalize(input.collectionOptionId) === normalize(list.collectionOptionId);
             }

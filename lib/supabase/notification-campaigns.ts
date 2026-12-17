@@ -15,7 +15,7 @@ export type NotificationCampaign = {
   title: string | null;
   message: string | null;
   categoryId: string | null;
-  destinationKind: 'overall' | 'type' | 'theme' | 'genre' | null;
+  destinationKind: 'overall' | 'type' | 'theme' | 'genre' | 'franchise' | null;
   homeBannerEnabled: boolean;
   homeBannerDurationHours: number;
   homeBannerTitle: string | null;

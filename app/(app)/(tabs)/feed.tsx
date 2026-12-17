@@ -22,6 +22,7 @@ import {
   dismissHomeBannerPreview,
 } from '@/lib/home-banner-preview';
 import { resolveNotificationCollection } from '@/utils/resolve-notification-collection';
+import { filterFranchiseMovies, isMovieFranchiseSelection, matchesFranchiseCollectionIdentity } from '@/services/movie-franchise-eligibility';
 import { Ionicons } from '@expo/vector-icons';
 import { Platform as NavPlatform } from 'react-native';
 import Top3Card from '@/components/top3-card';
@@ -287,10 +288,11 @@ export default function FeedScreen() {
       if (!list.publishedAt || normalize(list.category) !== normalize(homeBannerDestination.category)) {
         continue;
       }
-      const matches = homeBannerDestination.collectionOptionId && list.collectionOptionId
+      const franchiseMatch = matchesFranchiseCollectionIdentity(list.collectionOptionId, homeBannerDestination.collectionOptionId);
+      const matches = franchiseMatch ?? (homeBannerDestination.collectionOptionId && list.collectionOptionId
         ? normalize(homeBannerDestination.collectionOptionId) === normalize(list.collectionOptionId)
         : normalize(list.type) === normalize(homeBannerDestination.type) &&
-          normalize(list.topic) === normalize(homeBannerDestination.topic);
+          normalize(list.topic) === normalize(homeBannerDestination.topic));
       if (!matches) continue;
       hasPublishedList = true;
       const lastShared = Date.parse(list.publishedAt);
@@ -357,7 +359,9 @@ export default function FeedScreen() {
                 'movies', destination.topic, 20, undefined, matchingOption
               );
         const seen = new Set<string>();
-        const eligible: HomeBannerMovie[] = candidates.filter(item => {
+        const validatedCandidates = isMovieFranchiseSelection(destination.collectionOptionId, matchingOption)
+          ? filterFranchiseMovies(candidates, matchingOption) : candidates;
+        const eligible: HomeBannerMovie[] = validatedCandidates.filter(item => {
           if (!item.imageUrl || !item.title?.trim() || seen.has(item.id)) return false;
           seen.add(item.id);
           return true;
@@ -394,6 +398,8 @@ export default function FeedScreen() {
     };
     const matching = lists.filter(list => {
       if (normalize(list.category) !== normalize(homeBannerDestination.category)) return false;
+      const franchiseMatch = matchesFranchiseCollectionIdentity(list.collectionOptionId, homeBannerDestination.collectionOptionId);
+      if (franchiseMatch !== undefined) return franchiseMatch;
       if (homeBannerDestination.collectionOptionId && list.collectionOptionId)
         return normalize(homeBannerDestination.collectionOptionId) === normalize(list.collectionOptionId);
       return normalize(list.type) === normalize(homeBannerDestination.type) &&

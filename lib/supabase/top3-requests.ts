@@ -19,9 +19,6 @@ export async function sendTop3Request(
   recipientUserId: string,
   destination: NotificationDestination
 ): Promise<void> {
-  if (destination.kind === 'franchise') {
-    throw new Error('Franchise requests are not available yet.');
-  }
   const label = destination.kind === 'genre'
     ? resolveDestinationGenre(destination)?.name
     : null;
