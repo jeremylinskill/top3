@@ -1,5 +1,13 @@
 # Top 3 — Production Release Procedure
 
+<!-- top3-release-2026-12-16-phase2 -->
+## Current operational checkpoint — Phase 2
+
+Production runtime `1.2.0`, verified release tag `production-2026-12-16-phase2` at `b0b15a71bf6a92e7fd018aeee9873d272890c738`, EAS update group `24f2a87b-c59b-4020-bab2-708075171989`. Movie franchise requests, fulfillment and notification campaign support are live. Both installed mobile apps and the Phase 2 Production functionality checks passed. Older-client compatibility, full-audience delivery and dependency remediation remain outstanding.
+
+See [Phase 2 release record](PRODUCTION_RELEASE_2026-12-16_PHASE2.md). Earlier release checkpoints below are historical.
+<!-- /top3-release-2026-12-16-phase2 -->
+
 <!-- top3-release-2026-12-16 -->
 ## Current operational checkpoint — December 16, 2026
 
@@ -132,8 +140,8 @@ Never overwrite Production with Development data.
 Run from the clean, synchronized production branch.
 
 bash scripts/production-deploy.sh \
-  production-2026-12-16 \
-  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
+  production-2026-12-16-phase2 \
+  24f2a87b-c59b-4020-bab2-708075171989 \
   1.2.0 \
   "Approved release description" \
   --validate
@@ -151,15 +159,15 @@ The OTA procedure targets the existing deployed runtime.
 iOS:
 
 npm run build:ios:production -- \
-  production-2026-12-16 \
-  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
+  production-2026-12-16-phase2 \
+  24f2a87b-c59b-4020-bab2-708075171989 \
   1.2.0 1.2.0 --validate
 
 Android:
 
 npm run build:android:production -- \
-  production-2026-12-16 \
-  90e30dd1-4ba6-4fed-80b3-3741119e9b54 \
+  production-2026-12-16-phase2 \
+  24f2a87b-c59b-4020-bab2-708075171989 \
   1.2.0 1.2.0 --validate
 
 The two version arguments represent the currently deployed

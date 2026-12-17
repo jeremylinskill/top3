@@ -1,5 +1,13 @@
 # Top 3 — Release Checklist
 
+<!-- top3-release-2026-12-16-phase2 -->
+## Current Production release — Phase 2
+
+Production runtime `1.2.0`, verified release tag `production-2026-12-16-phase2` at `b0b15a71bf6a92e7fd018aeee9873d272890c738`, EAS update group `24f2a87b-c59b-4020-bab2-708075171989`. Movie franchise requests, fulfillment and notification campaign support are live. Both installed mobile apps and the Phase 2 Production functionality checks passed. Older-client compatibility, full-audience delivery and dependency remediation remain outstanding.
+
+See [Phase 2 release record](PRODUCTION_RELEASE_2026-12-16_PHASE2.md). Earlier release checkpoints below are historical.
+<!-- /top3-release-2026-12-16-phase2 -->
+
 <!-- top3-release-2026-12-16 -->
 ## Current Production release — December 16, 2026
 
