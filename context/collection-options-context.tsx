@@ -21,6 +21,7 @@ import {
 type CollectionOptionsContextValue = {
   options: CollectionOption[];
   isRefreshing: boolean;
+  hasLoadedOptions: boolean;
   getOptionById: (
     optionId?: string
   ) => CollectionOption | undefined;
@@ -73,6 +74,7 @@ export function CollectionOptionsProvider({
     )
   );
 
+  const [hasLoadedOptions, setHasLoadedOptions] = useState(false);
   const [
     isRefreshing,
     setIsRefreshing,
@@ -133,6 +135,8 @@ export function CollectionOptionsProvider({
             error
           );
         }
+      } finally {
+        if (!isCancelled) setHasLoadedOptions(true);
       }
     }
 
@@ -188,6 +192,7 @@ export function CollectionOptionsProvider({
       () => ({
         options,
         isRefreshing,
+        hasLoadedOptions,
         getOptionById,
         getOptionsForCategory,
         refreshOptions,
@@ -195,6 +200,7 @@ export function CollectionOptionsProvider({
       [
         options,
         isRefreshing,
+        hasLoadedOptions,
         getOptionById,
         getOptionsForCategory,
         refreshOptions,

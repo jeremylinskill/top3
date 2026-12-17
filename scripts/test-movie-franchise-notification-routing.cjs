@@ -52,3 +52,28 @@ assert.equal(themeInput.type, undefined);
 const type = { ...theme, id: 'movies-type-example', kind: 'type' };
 assert.equal(resolve(destinationFromCollectionOption(type), [type]).type, type.name);
 console.log('MOVIE FRANCHISE NOTIFICATION ROUTING TESTS PASSED');
+
+const { parseCampaignDestination, resolveDestinationOption } = require('../types/notification-destination.ts');
+const { buildNotificationCopy } = require('../utils/build-notification-copy.ts');
+const { isAvailableFranchiseCampaignOption } = require('../supabase/functions/_shared/franchise-campaign-destination.ts');
+assert.deepEqual(parseCampaignDestination(destination), destination);
+assert.deepEqual(parseCampaignDestination({categoryId:'movies',kind:'overall',optionId:null}), {categoryId:'movies',kind:'overall'});
+assert.equal(parseCampaignDestination({...destination,categoryId:'tv'}), null);
+assert.equal(parseCampaignDestination({...destination,optionId:'movies-theme-mcu'}), null);
+assert.equal(parseCampaignDestination({...destination,optionId:null}), null);
+assert.equal(parseCampaignDestination({...destination,kind:'unknown'}), null);
+assert.equal(resolveDestinationOption(destination,[{...base,active:false}]),null);
+assert.equal(resolveDestinationOption(destination,[{...base,providerConfig:{allowedMovieIds:[1,1,2]}}]),null);
+assert.deepEqual(buildNotificationCopy(destination,[base]), {
+  title:'What are your Top 3 Marvel Cinematic Universe Movies?',
+  message:'Rank your three favourite Marvel Cinematic Universe Movies and see who shares your taste!',
+});
+assert.equal(buildNotificationCopy(destination,[{...base,active:false}]),null);
+assert.equal(buildNotificationCopy(destination,[{...base,providerConfig:{allowedMovieIds:[1,2]}}]),null);
+const row={id:base.id,category_id:'movies',kind:'franchise',active:true,provider_key:'tmdb',provider_mode:'franchise',provider_config:{allowedMovieIds:[1,2,3]}};
+assert.equal(isAvailableFranchiseCampaignOption(row),true);
+for (const overrides of [{active:false},{category_id:'tv'},{kind:'theme'},{id:'movies-theme-mcu'},{provider_key:'other'},{provider_mode:'discover'},{provider_config:{allowedMovieIds:[1,1,2]}},{provider_config:{allowedMovieIds:[1,2,'3']}},{provider_config:null}]) {
+  assert.equal(isAvailableFranchiseCampaignOption({...row,...overrides}),false);
+}
+assert.equal(isAvailableFranchiseCampaignOption(null),false);
+console.log('PHASE 2 CAMPAIGN DESTINATION AND COPY TESTS PASSED');

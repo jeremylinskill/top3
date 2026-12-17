@@ -19,11 +19,8 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/hooks/use-auth';
 import { DM_NAV_ENABLED, GROUP_DM_ENABLED } from '@/lib/dm-availability';
 import { initializeAnalytics } from '@/lib/analytics';
-import {
-  TOP3_CATEGORIES,
-  type CategoryId,
-} from '@/constants/top3-categories';
-import type { NotificationDestination } from '@/types/notification-destination';
+import { parseCampaignDestination, type NotificationDestination } from '@/types/notification-destination';
+import { matchesFranchiseCollectionIdentity } from '@/services/movie-franchise-eligibility';
 import { resolveNotificationCollection } from '@/utils/resolve-notification-collection';
 import { AuthProvider } from '@/providers/auth-provider';
 import {
@@ -117,52 +114,6 @@ function getStringValue(
     value.trim()
     ? value.trim()
     : null;
-}
-
-function parseCampaignDestination(
-  value: unknown
-): NotificationDestination | null {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value)
-  ) {
-    return null;
-  }
-
-  const data = value as Record<string, unknown>;
-  const { categoryId, kind, optionId } = data;
-
-  if (
-    typeof categoryId !== 'string' ||
-    !TOP3_CATEGORIES.some(
-      (category) =>
-        category.id === categoryId
-    )
-  ) {
-    return null;
-  }
-
-  if (kind === 'overall' && optionId === undefined) {
-    return {
-      categoryId: categoryId as CategoryId,
-      kind: 'overall',
-    };
-  }
-
-  if (
-    (kind === 'type' || kind === 'theme' || kind === 'genre') &&
-    typeof optionId === 'string' &&
-    optionId.trim().length > 0
-  ) {
-    return {
-      categoryId: categoryId as CategoryId,
-      kind,
-      optionId,
-    };
-  }
-
-  return null;
 }
 
 function routeFromNotificationData(
@@ -326,7 +277,7 @@ function NotificationResponseController() {
     }>();
   const segments = useSegments();
   const isInsideApp = segments[0] === '(app)';
-  const { options } = useCollectionOptions();
+  const { options, hasLoadedOptions } = useCollectionOptions();
   const {
     lists,
     isCollectionsLoaded,
@@ -544,6 +495,7 @@ function NotificationResponseController() {
     );
 
     if (!destinationInput) {
+      if (pendingCampaign.destination.kind === 'franchise' && !hasLoadedOptions) return;
       if (
         pendingCampaign.destination.kind !== 'overall' &&
         pendingCampaign.destination.kind !== 'genre' &&
@@ -582,6 +534,9 @@ function NotificationResponseController() {
           ) {
             return false;
           }
+
+          const franchiseMatch = matchesFranchiseCollectionIdentity(list.collectionOptionId, resolvedDestinationInput.collectionOptionId);
+          if (franchiseMatch !== undefined) return franchiseMatch;
 
           if (
             resolvedDestinationInput.collectionOptionId &&
@@ -651,6 +606,7 @@ function NotificationResponseController() {
     void openCampaignCollection();
   }, [
     pendingCampaign,
+    hasLoadedOptions,
     navigationState?.key,
     pathname,
     isAuthenticated,

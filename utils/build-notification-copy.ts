@@ -1,3 +1,4 @@
+import { getMovieFranchiseListTitle } from '@/services/movie-franchise-eligibility';
 import { TOP3_CATEGORIES } from '@/constants/top3-categories';
 import type { CollectionOption } from '@/types/collection-option';
 import {
@@ -49,6 +50,12 @@ export function buildNotificationCopy(
   }
 
   const name = option.name.trim();
+  if (destination.kind === 'franchise') {
+    const title = `What are your ${getMovieFranchiseListTitle(name)}?`;
+    const message = `Rank your three favourite ${getMovieFranchiseListTitle(name).replace(/^Top 3 /, '')} and see who shares your taste!`;
+    return { title: title.length <= 100 ? title : 'What are your Top 3?',
+      message: message.length <= 220 ? message : 'Share your favourites and discover people who share your taste!' };
+  }
   // Movie Themes (and other collection options) can define a reader-facing
   // full list title such as "Top 3 Monster Movies" even when the admin name is
   // just "Monsters". Use that canonical title for suggested notification copy.

@@ -1,6 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { NotificationDestination } from '@/types/notification-destination';
-import type { CategoryId } from '@/constants/top3-categories';
+import { parseCampaignDestination, type NotificationDestination } from '@/types/notification-destination';
 
 type BannerRow = {
   campaign_id: string;
@@ -27,14 +26,9 @@ export async function getActiveHomeCampaignBanner(): Promise<HomeCampaignBanner 
   const row = rows?.[0];
   if (!row) return null;
   if (!row.campaign_id || !row.title || !row.message || !row.category_id) return null;
-  const categoryId = row.category_id as CategoryId;
-  let destination: NotificationDestination;
-  if (row.destination_kind === 'overall' && row.option_id === null) {
-    destination = { categoryId, kind: 'overall' };
-  } else if ((row.destination_kind === 'type' || row.destination_kind === 'theme' ||
-              row.destination_kind === 'genre') && row.option_id) {
-    destination = { categoryId, kind: row.destination_kind, optionId: row.option_id };
-  } else return null;
+  const destination = parseCampaignDestination({ categoryId: row.category_id,
+    kind: row.destination_kind, optionId: row.option_id });
+  if (!destination) return null;
   return { id: row.campaign_id, title: row.title, message: row.message,
     destination, expiresAt: row.expires_at };
 }

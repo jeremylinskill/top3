@@ -296,7 +296,7 @@ export default function NotificationComposerScreen() {
               ? 'Types'
               : selectedDestination.kind === 'genre'
                 ? 'Genres'
-                : 'Themes'
+                : selectedDestination.kind === 'franchise' ? 'Franchises' : 'Themes'
           } · ${selectedOption.name}`
         : 'Destination unavailable';
 
@@ -389,7 +389,8 @@ export default function NotificationComposerScreen() {
       category &&
       (campaign.destinationKind === 'type' ||
         campaign.destinationKind === 'theme' ||
-        campaign.destinationKind === 'genre') &&
+        campaign.destinationKind === 'genre' ||
+        campaign.destinationKind === 'franchise') &&
       campaign.optionId
     ) {
       restoredDestination = {

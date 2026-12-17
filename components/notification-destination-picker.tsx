@@ -1,3 +1,4 @@
+import { getBrowsableMovieFranchises } from '@/services/movie-franchise-eligibility';
 import { isVisibleTop3Genre } from '@/utils/visible-top3-topics';
 import AppText from '@/components/app-text';
 import SearchInput from '@/components/search-input';
@@ -146,6 +147,7 @@ export default function NotificationDestinationPicker({
         .filter(
           (option) =>
             option.active &&
+            (option.kind !== 'franchise' || getBrowsableMovieFranchises([option]).length === 1) &&
             categories.some(
               (category) => category.id === option.categoryId
             )
@@ -269,6 +271,7 @@ export default function NotificationDestinationPicker({
       category.name,
       'theme'
     );
+    const franchises = optionsFor(category.id, category.name, 'franchise');
     const genres = category.topics
       .filter(topic => isVisibleTop3Genre(topic, category.id) && (
         !search || topic.name.toLowerCase().includes(search) ||
@@ -288,6 +291,7 @@ export default function NotificationDestinationPicker({
       !includeOverall &&
       types.length === 0 &&
       themes.length === 0 &&
+      franchises.length === 0 &&
       genres.length === 0
     ) {
       return null;
@@ -336,6 +340,14 @@ export default function NotificationDestinationPicker({
           </View>
         ) : null}
 
+        {franchises.length > 0 ? (
+          <View>
+            {!isSearchResult ? sectionHeading('Franchises') : null}
+            {franchises.map(option => renderChoice(option.name,
+              destinationFromCollectionOption(option), isSearchResult ? 'Franchise' : undefined))}
+          </View>
+        ) : null}
+
         {themes.length > 0 ? (
           <View>
             {!isSearchResult ? sectionHeading('Themes') : null}
@@ -362,6 +374,7 @@ export default function NotificationDestinationPicker({
       includeOverall ||
       optionsFor(category.id, category.name, 'type').length > 0 ||
       optionsFor(category.id, category.name, 'theme').length > 0 ||
+      optionsFor(category.id, category.name, 'franchise').length > 0 ||
       category.topics.some(topic => isVisibleTop3Genre(topic, category.id) && (
         topic.name.toLowerCase().includes(search) ||
         category.name.toLowerCase().includes(search) ||

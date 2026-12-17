@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { isNotificationGenre } from "../_shared/notification-genres.ts";
+import { CAMPAIGN_OPTION_FIELDS, isAvailableFranchiseCampaignOption } from "../_shared/franchise-campaign-destination.ts";
 import { withSupabase } from "@supabase/server";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@^2";
 
@@ -74,7 +75,7 @@ type CampaignStatus =
   | "cancelled";
 
 type CampaignAudience = "test" | "all";
-type DestinationKind = "overall" | "type" | "theme" | "genre";
+type DestinationKind = "overall" | "type" | "theme" | "genre" | "franchise";
 
 type CampaignHistoryDatabase = {
   public: {
@@ -374,6 +375,7 @@ export default {
           (kind !== "overall" &&
            kind !== "type" &&
            kind !== "theme" &&
+            kind !== "franchise" &&
             kind !== "genre")
         ) {
           return invalid("Invalid notification destination.");
@@ -402,7 +404,7 @@ export default {
             const { data: matchedOption, error: optionError } =
               await ctx.supabaseAdmin
                 .from("collection_options")
-                .select("id")
+                .select(CAMPAIGN_OPTION_FIELDS)
                 .eq("id", rawOptionId)
                 .eq("category_id", categoryId)
                 .eq("kind", kind)
@@ -420,7 +422,7 @@ export default {
               );
             }
 
-            if (!matchedOption) {
+            if (!matchedOption || (kind === "franchise" && !isAvailableFranchiseCampaignOption(matchedOption))) {
               return invalid("Destination is no longer available.");
             }
 
@@ -627,6 +629,7 @@ export default {
             kind !== "overall" &&
             kind !== "type" &&
             kind !== "theme" &&
+            kind !== "franchise" &&
             kind !== "genre"
           )
         ) {
@@ -661,7 +664,7 @@ export default {
             const { data: matchedOption, error: optionError } =
               await ctx.supabaseAdmin
                 .from("collection_options")
-                .select("id")
+                .select(CAMPAIGN_OPTION_FIELDS)
                 .eq("id", rawOptionId)
                 .eq("category_id", categoryId)
                 .eq("kind", kind)
@@ -680,7 +683,7 @@ export default {
               );
             }
 
-            if (!matchedOption) {
+            if (!matchedOption || (kind === "franchise" && !isAvailableFranchiseCampaignOption(matchedOption))) {
               return invalid(
                 "Destination is no longer available."
               );
@@ -1056,7 +1059,8 @@ export default {
               kind !== "overall" &&
               kind !== "type" &&
               kind !== "theme" &&
-            kind !== "genre"
+              kind !== "franchise" &&
+              kind !== "genre"
             )
           ) {
             return invalid("Invalid draft destination.");
@@ -1077,6 +1081,13 @@ export default {
 
             if (kind === 'genre' && !isNotificationGenre(category, option)) {
               return invalid('Genre is not available for this category.');
+            }
+            if (kind === 'franchise') {
+              const { data: matchedOption, error: optionError } = await ctx.supabaseAdmin
+                .from('collection_options').select(CAMPAIGN_OPTION_FIELDS)
+                .eq('id', option.trim()).eq('category_id', category).eq('kind', kind).eq('active', true).maybeSingle();
+              if (optionError) return Response.json({ error: 'Unable to verify destination.' }, { status: 500 });
+              if (!isAvailableFranchiseCampaignOption(matchedOption)) return invalid('Destination is no longer available.');
             }
             optionId = option.trim();
           }

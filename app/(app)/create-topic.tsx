@@ -357,9 +357,9 @@ export default function CreateTopicScreen() {
       selectedCategory.id,
       'theme'
     );
-  // Requests and onboarding are separate rollout surfaces; enable only after
-  // their routes and persistence are verified. No active options means no card.
-  const franchises = selectedCategory.id === 'movies' && !isRequestMode && !isOnboardingCreate
+  // Requests share the franchise catalogue; onboarding remains unchanged.
+  // No active options means no card.
+  const franchises = selectedCategory.id === 'movies' && !isOnboardingCreate
     ? getBrowsableMovieFranchises(getOptionsForCategory('movies', 'franchise'))
     : [];
   const hasGenreOptions = topics.length > 0;
@@ -390,7 +390,9 @@ export default function CreateTopicScreen() {
       ? 'Choose the kind of game to rank.'
       : 'Choose what or who to rank.';
   const themeCardSubtitle = 'Rank around an idea or experience.';
-  const franchiseCardSubtitle = 'Rank movies from your favourite franchises.';
+  const franchiseCardSubtitle = isRequestMode
+    ? 'Ask for their favourites from a movie franchise.'
+    : 'Rank movies from your favourite franchises.';
   const typeScreenSubtitle = typeCardSubtitle;
   const overallCollection = findExistingCollection(
     lists,
@@ -459,7 +461,7 @@ export default function CreateTopicScreen() {
           userId: requestUserId,
           categoryId: selectedCategory.id,
           kind: collectionOption
-            ? 'theme'
+            ? collectionOption.kind
             : topic?.id && topic.id !== 'general'
               ? 'genre'
               : 'overall',
@@ -836,7 +838,7 @@ export default function CreateTopicScreen() {
               ]}
               onPress={() => openMode('franchise')}
               accessibilityRole="button"
-              accessibilityLabel="Create a Movies Top 3 by franchise">
+              accessibilityLabel={`${isRequestMode ? 'Request' : 'Create'} a Movies Top 3 by franchise`}>
               <View style={styles.choiceText}>
                 <AppText variant="selectionTitle">By franchise</AppText>
                 <AppText variant="subtitle" style={styles.choiceSubtitle}>
@@ -884,7 +886,7 @@ export default function CreateTopicScreen() {
                       onPress={() => chooseCollection(undefined, title, option)}
                       disabled={creatingCollectionKey !== null}
                       accessibilityRole="button"
-                      accessibilityLabel={`${existing?.publishedAt ? 'Edit' : 'Create'} ${title}`}>
+                      accessibilityLabel={`${isRequestMode ? 'Request' : existing?.publishedAt ? 'Edit' : 'Create'} ${title}`}>
                       <View style={styles.themeRowText}>
                         <AppText variant="selectionTitle" style={styles.themeRowTitle}>
                           {option.name}
